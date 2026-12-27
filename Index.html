@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>بازار محلی</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root { --bg:#17181c; --card:#23252b; --gold:#d4a85a; --text:#eceae4; --muted:#8d8f96; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family:Tahoma, sans-serif; padding:16px 16px 90px; }
+  h1 { font-size:22px; margin-bottom:4px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:14px; }
+  .search { width:100%; padding:12px 14px; border-radius:14px; border:0; background:var(--card); color:var(--text); font-size:15px; margin-bottom:16px; }
+  h2 { font-size:17px; margin:18px 0 10px; }
+  .cats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .cat { background:var(--card); border-radius:14px; padding:14px 6px; text-align:center; font-size:14px; border:1px solid transparent; }
+  .cat.active { border-color:var(--gold); color:var(--gold); }
+  .grid { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; }
+  .item { background:var(--card); border-radius:14px; overflow:hidden; }
+  .item img { width:100%; height:120px; object-fit:cover; background:#333; }
+  .item .t { padding:8px 10px 2px; font-size:14px; }
+  .item .p { padding:0 10px 10px; color:var(--gold); font-size:13px; }
+  .empty { color:var(--muted); text-align:center; padding:30px 0; }
+  .nav { position:fixed; bottom:0; left:0; right:0; background:var(--card); display:flex; justify-content:space-around; padding:12px 0; font-size:13px; color:var(--muted); }
+  .nav .add { color:var(--bg); background:var(--gold); padding:8px 18px; border-radius:12px; margin-top:-4px; }
+</style>
+</head>
+<body>
+  <h1>بازار محلی</h1>
+  <div class="sub">خرید و فروش آسان در منطقه شما</div>
+  <input id="q" class="search" placeholder="جستجوی کالا و آگهی...">
+  <div id="cats" class="cats"></div>
+  <h2>آگهی‌های جدید</h2>
+  <div id="list" class="grid"></div>
+  <div class="nav"><span>خانه</span><span>علاقه‌مندی</span><span class="add">ثبت آگهی</span><span>حساب من</span></div>
+
+<script>
+  // ۱) این دو تا رو با مقدار خودت عوض کن
+  const SUPABASE_URL = "https://jajlfzkyuosldldyawvk.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_qDJilQfGqTaVCRRgcaUo5Q_6ShkMFjl";
+
+  const tg = window.Telegram?.WebApp;
+  if (tg) { tg.ready(); tg.expand(); }
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  let activeCat = null;
+
+  function priceText(l) {
+    if (l.price_type === 'free') return 'رایگان';
+    if (l.price_type === 'negotiable') return 'قیمت توافقی';
+    return Number(l.price || 0).toLocaleString('fa-IR') + ' تومان';
+  }
+
+  async function loadCats() {
+    const { data } = await db.from('categories').select('id,name').order('id');
+    const box = document.getElementById('cats');
+    box.innerHTML = '';
+    (data || []).forEach(c => {
+      const d = document.createElement('div');
+      d.className = 'cat' + (activeCat === c.id ? ' active' : '');
+      d.textContent = c.name;
+      d.onclick = () => { activeCat = activeCat === c.id ? null : c.id; loadCats(); loadListings(); };
+      box.appendChild(d);
+    });
+  }
+
+  async function loadListings() {
+    const text = document.getElementById('q').value.trim();
+    let query = db.from('listings')
+      .select('id,title,price,price_type,listing_images(image_url,sort_order)')
+      .eq('status', 'active')
+      .order('created_at', { ascending: false })
+      .limit(30);
+    if (activeCat) query = query.eq('category_id', activeCat);
+    if (text) query = query.ilike('title', '%' + text + '%');
+    const { data, error } = await query;
+    const box = document.getElementById('list');
+    box.innerHTML = '';
+    if (error || !data || data.length === 0) {
+      box.innerHTML = '<div class="empty" style="grid-column:1/3">هنوز آگهی‌ای نیست</div>';
+      return;
+    }
+    data.forEach(l => {
+      const img = (l.listing_images || []).sort((a,b) => a.sort_order - b.sort_order)[0];
+      const d = document.createElement('div');
+      d.className = 'item';
+      d.innerHTML = '<img src="' + (img ? img.image_url : '') + '"><div class="t"></div><div class="p"></div>';
+      d.querySelector('.t').textContent = l.title;
+      d.querySelector('.p').textContent = priceText(l);
+      box.appendChild(d);
+    });
+  }
+
+  document.getElementById('q').addEventListener('input', loadListings);
+  loadCats();
+  loadListings();
+</script>
+</body>
+</html>
