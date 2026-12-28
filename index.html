@@ -12,7 +12,9 @@
   body { background:var(--bg); color:var(--text); font-family:Tahoma, sans-serif; padding:16px 16px 90px; }
   h1 { font-size:22px; margin-bottom:4px; }
   .sub { color:var(--muted); font-size:13px; margin-bottom:14px; }
-  .search { width:100%; padding:12px 14px; border-radius:14px; border:0; background:var(--card); color:var(--text); font-size:15px; margin-bottom:16px; }
+  .search, .field { width:100%; padding:12px 14px; border-radius:14px; border:0; background:var(--card); color:var(--text); font-size:15px; margin-bottom:12px; font-family:inherit; }
+  textarea.field { min-height:110px; resize:vertical; }
+  label { display:block; font-size:13px; color:var(--muted); margin:6px 0; }
   h2 { font-size:17px; margin:18px 0 10px; }
   .cats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
   .cat { background:var(--card); border-radius:14px; padding:14px 6px; text-align:center; font-size:14px; border:1px solid transparent; }
@@ -23,29 +25,65 @@
   .item .t { padding:8px 10px 2px; font-size:14px; }
   .item .p { padding:0 10px 10px; color:var(--gold); font-size:13px; }
   .empty { color:var(--muted); text-align:center; padding:30px 0; }
-  .nav { position:fixed; bottom:0; left:0; right:0; background:var(--card); display:flex; justify-content:space-around; padding:12px 0; font-size:13px; color:var(--muted); }
-  .nav .add { color:var(--bg); background:var(--gold); padding:8px 18px; border-radius:12px; margin-top:-4px; }
+  .nav { position:fixed; bottom:0; left:0; right:0; background:var(--card); display:flex; justify-content:space-around; align-items:center; padding:12px 0; font-size:13px; color:var(--muted); }
+  .nav .add { color:var(--bg); background:var(--gold); padding:8px 18px; border-radius:12px; }
+  .btn { width:100%; padding:14px; border:0; border-radius:14px; background:var(--gold); color:var(--bg); font-size:16px; font-family:inherit; margin-top:8px; }
+  .msg { text-align:center; margin-top:12px; font-size:14px; }
+  .hidden { display:none; }
+  .types { display:flex; gap:8px; margin-bottom:12px; }
+  .types div { flex:1; text-align:center; padding:10px 4px; border-radius:12px; background:var(--card); font-size:13px; border:1px solid transparent; }
+  .types div.active { border-color:var(--gold); color:var(--gold); }
 </style>
 </head>
 <body>
+
+<div id="homeView">
   <h1>بازار محلی</h1>
   <div class="sub">خرید و فروش آسان در منطقه شما</div>
   <input id="q" class="search" placeholder="جستجوی کالا و آگهی...">
   <div id="cats" class="cats"></div>
   <h2>آگهی‌های جدید</h2>
   <div id="list" class="grid"></div>
-  <div class="nav"><span>خانه</span><span>علاقه‌مندی</span><span class="add">ثبت آگهی</span><span>حساب من</span></div>
+</div>
+
+<div id="addView" class="hidden">
+  <h1>ثبت آگهی جدید</h1>
+  <div class="sub">مشخصات کالایی که قصد فروشش رو داری وارد کن</div>
+  <label>عنوان آگهی</label>
+  <input id="fTitle" class="field" maxlength="100" placeholder="مثلاً فروش یخچال سامسونگ">
+  <label>دسته‌بندی</label>
+  <select id="fCat" class="field"></select>
+  <label>قیمت</label>
+  <div class="types" id="fTypes">
+    <div data-t="fixed" class="active">عددی</div>
+    <div data-t="negotiable">توافقی</div>
+    <div data-t="free">رایگان</div>
+  </div>
+  <input id="fPrice" class="field" type="number" inputmode="numeric" placeholder="قیمت به تومان">
+  <label>توضیحات (۱۰ تا ۵۰۰ کاراکتر)</label>
+  <textarea id="fDesc" class="field" maxlength="500" placeholder="توضیحات و مشخصات کالا..."></textarea>
+  <button id="fSubmit" class="btn">ارسال آگهی برای تأیید</button>
+  <div id="fMsg" class="msg"></div>
+</div>
+
+<div class="nav">
+  <span id="navHome">خانه</span>
+  <span>علاقه‌مندی</span>
+  <span id="navAdd" class="add">ثبت آگهی</span>
+  <span>حساب من</span>
+</div>
 
 <script>
-  // ۱) این دو تا رو با مقدار خودت عوض کن
-  const SUPABASE_URL = "https://jajlfzkyuosldldyawvk.supabase.co";
-  const SUPABASE_KEY = "sb_publishable_qDJilQfGqTaVCRRgcaUo5Q_6ShkMFjl";
+  // این دو تا رو با مقدار خودت عوض کن
+  const SUPABASE_URL = "آدرس-پروژه-تو";
+  const SUPABASE_KEY = "کلید-publishable-تو";
 
   const tg = window.Telegram?.WebApp;
   if (tg) { tg.ready(); tg.expand(); }
   const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   let activeCat = null;
+  let priceType = 'fixed';
 
   function priceText(l) {
     if (l.price_type === 'free') return 'رایگان';
@@ -56,7 +94,11 @@
   async function loadCats() {
     const { data } = await db.from('categories').select('id,name').order('id');
     const box = document.getElementById('cats');
+    const sel = document.getElementById('fCat');
     box.innerHTML = '';
+    if (!sel.options.length) {
+      (data || []).forEach(c => sel.add(new Option(c.name, c.id)));
+    }
     (data || []).forEach(c => {
       const d = document.createElement('div');
       d.className = 'cat' + (activeCat === c.id ? ' active' : '');
@@ -93,7 +135,56 @@
     });
   }
 
-  document.getElementById('q').addEventListener('input', loadListings);
+  function show(view) {
+    document.getElementById('homeView').classList.toggle('hidden', view !== 'home');
+    document.getElementById('addView').classList.toggle('hidden', view !== 'add');
+  }
+  document.getElementById('navHome').onclick = () => { show('home'); loadListings(); };
+  document.getElementById('navAdd').onclick = () => show('add');
+
+  document.querySelectorAll('#fTypes div').forEach(el => {
+    el.onclick = () => {
+      priceType = el.dataset.t;
+      document.querySelectorAll('#fTypes div').forEach(x => x.classList.toggle('active', x === el));
+      document.getElementById('fPrice').classList.toggle('hidden', priceType !== 'fixed');
+    };
+  });
+
+  document.getElementById('fSubmit').onclick = async () => {
+    const msg = document.getElementById('fMsg');
+    msg.style.color = '';
+    msg.textContent = 'در حال ارسال...';
+    if (!tg || !tg.initData) { msg.textContent = 'این صفحه باید از داخل تلگرام باز بشه'; return; }
+    try {
+      const res = await fetch(SUPABASE_URL + '/functions/v1/create-listing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+        body: JSON.stringify({
+          initData: tg.initData,
+          title: document.getElementById('fTitle').value,
+          description: document.getElementById('fDesc').value,
+          category_id: document.getElementById('fCat').value,
+          price_type: priceType,
+          price: document.getElementById('fPrice').value,
+        }),
+      });
+      const out = await res.json();
+      if (out.ok) {
+        msg.style.color = '#6fcf97';
+        msg.textContent = 'آگهی ثبت شد و منتظر تأییده';
+        document.getElementById('fTitle').value = '';
+        document.getElementById('fDesc').value = '';
+        document.getElementById('fPrice').value = '';
+      } else {
+        msg.style.color = '#eb5757';
+        msg.textContent = out.error || 'خطایی پیش اومد';
+      }
+    } catch (e) {
+      msg.style.color = '#eb5757';
+      msg.textContent = 'اتصال برقرار نشد';
+    }
+  };
+
   loadCats();
   loadListings();
 </script>
