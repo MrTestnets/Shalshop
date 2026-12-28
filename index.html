@@ -28,7 +28,7 @@
   .nav { position:fixed; bottom:0; left:0; right:0; background:var(--card); display:flex; justify-content:space-around; align-items:center; padding:12px 0; font-size:13px; color:var(--muted); }
   .nav .add { color:var(--bg); background:var(--gold); padding:8px 18px; border-radius:12px; }
   .btn { width:100%; padding:14px; border:0; border-radius:14px; background:var(--gold); color:var(--bg); font-size:16px; font-family:inherit; margin-top:8px; }
-  .btn.second { background:var(--card); color:var(--gold); border:1px solid var(--gold); }
+  .btn:disabled { opacity:0.5; }
   .msg { text-align:center; margin-top:12px; font-size:14px; }
   .hidden { display:none; }
   .types { display:flex; gap:8px; margin-bottom:12px; }
@@ -38,6 +38,9 @@
   .detail-price { color:var(--gold); font-size:18px; margin:6px 0 12px; }
   .detail-desc { line-height:1.9; font-size:15px; margin-bottom:16px; white-space:pre-wrap; }
   .back { color:var(--gold); font-size:14px; margin-bottom:12px; display:inline-block; }
+  .pick { display:block; text-align:center; padding:14px; border-radius:14px; border:1px dashed var(--gold); color:var(--gold); font-size:14px; margin-bottom:10px; }
+  .thumbs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .thumbs img { width:64px; height:64px; object-fit:cover; border-radius:10px; }
 </style>
 </head>
 <body>
@@ -75,6 +78,10 @@
     <div data-t="free">رایگان</div>
   </div>
   <input id="fPrice" class="field" type="number" inputmode="numeric" placeholder="قیمت به تومان">
+  <label>تصاویر (حداقل یک، حداکثر پنج عکس)</label>
+  <label class="pick" for="fFiles">انتخاب عکس</label>
+  <input id="fFiles" type="file" accept="image/*" multiple class="hidden">
+  <div id="fThumbs" class="thumbs"></div>
   <label>توضیحات (۱۰ تا ۵۰۰ کاراکتر)</label>
   <textarea id="fDesc" class="field" maxlength="500" placeholder="توضیحات و مشخصات کالا..."></textarea>
   <button id="fSubmit" class="btn">ارسال آگهی برای تأیید</button>
@@ -89,7 +96,7 @@
 </div>
 
 <script>
-  // این سه تا رو با مقدار خودت عوض کن
+  // این دو تا رو با مقدار خودت عوض کن
   const SUPABASE_URL = "https://jajlfzkyuosldldyawvk.supabase.co";
   const SUPABASE_KEY = "sb_publishable_qDJilQfGqTaVCRRgcaUo5Q_6ShkMFjl";
   const CREATE_FUNCTION = "clever-api";
@@ -101,6 +108,7 @@
   let activeCat = null;
   let priceType = 'fixed';
   let currentSeller = null;
+  let pickedImages = [];
 
   function priceText(l) {
     if (l.price_type === 'free') return 'رایگان';
@@ -151,7 +159,8 @@
       const img = (l.listing_images || []).sort((a,b) => a.sort_order - b.sort_order)[0];
       const d = document.createElement('div');
       d.className = 'item';
-      d.innerHTML = '<img src="' + (img ? img.image_url : '') + '"><div class="t"></div><div class="p"></div>';
+      d.innerHTML = '<img><div class="t"></div><div class="p"></div>';
+      if (img) d.querySelector('img').src = img.image_url;
       d.querySelector('.t').textContent = l.title;
       d.querySelector('.p').textContent = priceText(l);
       d.onclick = () => openDetail(l.id);
@@ -174,8 +183,6 @@
     document.getElementById('dMsg').textContent = '';
     currentSeller = null;
     show('detail');
-
-    // یوزرنیم فروشنده از تابع سرور گرفته می‌شه
     try {
       const res = await fetch(SUPABASE_URL + '/functions/v1/' + CREATE_FUNCTION, {
         method: 'POST',
@@ -208,11 +215,57 @@
     };
   });
 
+  // کوچک کردن عکس قبل ارسال: حداکثر ۱۲۰۰ پیکسل، کیفیت ۰.۸
+  function shrinkImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const max = 1200;
+        let w = img.width, h = img.height;
+        if (w > max || h > max) {
+          const r = Math.min(max / w, max / h);
+          w = Math.round(w * r); h = Math.round(h * r);
+        }
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+      img.src = url;
+    });
+  }
+
+  document.getElementById('fFiles').addEventListener('change', async (e) => {
+    const msg = document.getElementById('fMsg');
+    const files = Array.from(e.target.files).slice(0, 5);
+    msg.style.color = '';
+    msg.textContent = 'در حال آماده‌سازی عکس...';
+    pickedImages = [];
+    const box = document.getElementById('fThumbs');
+    box.innerHTML = '';
+    for (const f of files) {
+      try {
+        const data = await shrinkImage(f);
+        pickedImages.push(data);
+        const t = document.createElement('img');
+        t.src = data;
+        box.appendChild(t);
+      } catch (err) {}
+    }
+    msg.textContent = pickedImages.length ? '' : 'عکس قابل خواندن نبود';
+  });
+
   document.getElementById('fSubmit').onclick = async () => {
     const msg = document.getElementById('fMsg');
+    const btn = document.getElementById('fSubmit');
     msg.style.color = '';
-    msg.textContent = 'در حال ارسال...';
     if (!tg || !tg.initData) { msg.textContent = 'این صفحه باید از داخل تلگرام باز بشه'; return; }
+    if (pickedImages.length < 1) { msg.style.color = '#eb5757'; msg.textContent = 'حداقل یه عکس انتخاب کن'; return; }
+    btn.disabled = true;
+    msg.textContent = 'در حال ارسال...';
     try {
       const res = await fetch(SUPABASE_URL + '/functions/v1/' + CREATE_FUNCTION, {
         method: 'POST',
@@ -224,6 +277,7 @@
           category_id: document.getElementById('fCat').value,
           price_type: priceType,
           price: document.getElementById('fPrice').value,
+          images: pickedImages,
         }),
       });
       const out = await res.json();
@@ -233,6 +287,9 @@
         document.getElementById('fTitle').value = '';
         document.getElementById('fDesc').value = '';
         document.getElementById('fPrice').value = '';
+        document.getElementById('fFiles').value = '';
+        document.getElementById('fThumbs').innerHTML = '';
+        pickedImages = [];
       } else {
         msg.style.color = '#eb5757';
         msg.textContent = out.error || 'خطایی پیش اومد';
@@ -241,6 +298,7 @@
       msg.style.color = '#eb5757';
       msg.textContent = 'اتصال برقرار نشد';
     }
+    btn.disabled = false;
   };
 
   loadCats();
