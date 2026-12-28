@@ -156,7 +156,7 @@
     msg.textContent = 'در حال ارسال...';
     if (!tg || !tg.initData) { msg.textContent = 'این صفحه باید از داخل تلگرام باز بشه'; return; }
     try {
-      const res = await fetch(SUPABASE_URL + '/functions/v1/create-listing', {
+      const res = await fetch(SUPABASE_URL + '/functions/v1/Shalshop1', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
         body: JSON.stringify({
