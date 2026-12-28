@@ -28,11 +28,16 @@
   .nav { position:fixed; bottom:0; left:0; right:0; background:var(--card); display:flex; justify-content:space-around; align-items:center; padding:12px 0; font-size:13px; color:var(--muted); }
   .nav .add { color:var(--bg); background:var(--gold); padding:8px 18px; border-radius:12px; }
   .btn { width:100%; padding:14px; border:0; border-radius:14px; background:var(--gold); color:var(--bg); font-size:16px; font-family:inherit; margin-top:8px; }
+  .btn.second { background:var(--card); color:var(--gold); border:1px solid var(--gold); }
   .msg { text-align:center; margin-top:12px; font-size:14px; }
   .hidden { display:none; }
   .types { display:flex; gap:8px; margin-bottom:12px; }
   .types div { flex:1; text-align:center; padding:10px 4px; border-radius:12px; background:var(--card); font-size:13px; border:1px solid transparent; }
   .types div.active { border-color:var(--gold); color:var(--gold); }
+  .detail-img { width:100%; height:240px; object-fit:cover; background:#333; border-radius:14px; margin-bottom:14px; }
+  .detail-price { color:var(--gold); font-size:18px; margin:6px 0 12px; }
+  .detail-desc { line-height:1.9; font-size:15px; margin-bottom:16px; white-space:pre-wrap; }
+  .back { color:var(--gold); font-size:14px; margin-bottom:12px; display:inline-block; }
 </style>
 </head>
 <body>
@@ -44,6 +49,16 @@
   <div id="cats" class="cats"></div>
   <h2>آگهی‌های جدید</h2>
   <div id="list" class="grid"></div>
+</div>
+
+<div id="detailView" class="hidden">
+  <span id="backBtn" class="back">بازگشت →</span>
+  <img id="dImg" class="detail-img" alt="">
+  <h1 id="dTitle"></h1>
+  <div id="dPrice" class="detail-price"></div>
+  <div id="dDesc" class="detail-desc"></div>
+  <button id="chatBtn" class="btn">چت در تلگرام با فروشنده</button>
+  <div id="dMsg" class="msg"></div>
 </div>
 
 <div id="addView" class="hidden">
@@ -74,9 +89,10 @@
 </div>
 
 <script>
-  // این دو تا رو با مقدار خودت عوض کن
+  // این سه تا رو با مقدار خودت عوض کن
   const SUPABASE_URL = "https://jajlfzkyuosldldyawvk.supabase.co";
   const SUPABASE_KEY = "sb_publishable_qDJilQfGqTaVCRRgcaUo5Q_6ShkMFjl";
+  const CREATE_FUNCTION = "clever-api";
 
   const tg = window.Telegram?.WebApp;
   if (tg) { tg.ready(); tg.expand(); }
@@ -84,11 +100,18 @@
 
   let activeCat = null;
   let priceType = 'fixed';
+  let currentSeller = null;
 
   function priceText(l) {
     if (l.price_type === 'free') return 'رایگان';
     if (l.price_type === 'negotiable') return 'قیمت توافقی';
     return Number(l.price || 0).toLocaleString('fa-IR') + ' تومان';
+  }
+
+  function show(view) {
+    document.getElementById('homeView').classList.toggle('hidden', view !== 'home');
+    document.getElementById('addView').classList.toggle('hidden', view !== 'add');
+    document.getElementById('detailView').classList.toggle('hidden', view !== 'detail');
   }
 
   async function loadCats() {
@@ -131,14 +154,49 @@
       d.innerHTML = '<img src="' + (img ? img.image_url : '') + '"><div class="t"></div><div class="p"></div>';
       d.querySelector('.t').textContent = l.title;
       d.querySelector('.p').textContent = priceText(l);
+      d.onclick = () => openDetail(l.id);
       box.appendChild(d);
     });
   }
 
-  function show(view) {
-    document.getElementById('homeView').classList.toggle('hidden', view !== 'home');
-    document.getElementById('addView').classList.toggle('hidden', view !== 'add');
+  async function openDetail(id) {
+    const { data, error } = await db.from('listings')
+      .select('id,title,description,price,price_type,listing_images(image_url,sort_order)')
+      .eq('id', id).single();
+    if (error || !data) return;
+    const img = (data.listing_images || []).sort((a,b) => a.sort_order - b.sort_order)[0];
+    const dImg = document.getElementById('dImg');
+    dImg.src = img ? img.image_url : '';
+    dImg.style.display = img ? 'block' : 'none';
+    document.getElementById('dTitle').textContent = data.title;
+    document.getElementById('dPrice').textContent = priceText(data);
+    document.getElementById('dDesc').textContent = data.description || '';
+    document.getElementById('dMsg').textContent = '';
+    currentSeller = null;
+    show('detail');
+
+    // یوزرنیم فروشنده از تابع سرور گرفته می‌شه
+    try {
+      const res = await fetch(SUPABASE_URL + '/functions/v1/' + CREATE_FUNCTION, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+        body: JSON.stringify({ action: 'seller', listing_id: id }),
+      });
+      const out = await res.json();
+      currentSeller = out.username || null;
+    } catch (e) {}
   }
+
+  document.getElementById('chatBtn').onclick = () => {
+    const msg = document.getElementById('dMsg');
+    if (!currentSeller) {
+      msg.textContent = 'فروشنده یوزرنیم تلگرام نداره یا هنوز لود نشده';
+      return;
+    }
+    const link = 'https://t.me/' + currentSeller;
+    if (tg && tg.openTelegramLink) tg.openTelegramLink(link); else window.open(link, '_blank');
+  };
+  document.getElementById('backBtn').onclick = () => show('home');
   document.getElementById('navHome').onclick = () => { show('home'); loadListings(); };
   document.getElementById('navAdd').onclick = () => show('add');
 
@@ -156,7 +214,7 @@
     msg.textContent = 'در حال ارسال...';
     if (!tg || !tg.initData) { msg.textContent = 'این صفحه باید از داخل تلگرام باز بشه'; return; }
     try {
-      const res = await fetch(SUPABASE_URL + '/functions/v1/clever-api', {
+      const res = await fetch(SUPABASE_URL + '/functions/v1/' + CREATE_FUNCTION, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
         body: JSON.stringify({
