@@ -47,6 +47,10 @@
   .conversation-title { color:var(--gold); font-size:15px; margin-bottom:6px; }
   .conversation-unread { display:inline-flex; min-width:18px; height:18px; align-items:center; justify-content:center; margin-right:6px; padding:0 5px; border-radius:10px; background:#eb5757; color:#fff; font-size:11px; vertical-align:middle; }
   .conversation-meta, .conversation-last { color:var(--muted); font-size:13px; line-height:1.7; overflow-wrap:anywhere; }
+  .my-listing { background:var(--card); border:1px solid #35373e; border-radius:14px; padding:14px; margin:10px 0; }
+  .my-listing-title { font-size:15px; margin-bottom:8px; }
+  .my-listing-status { color:var(--gold); font-size:13px; margin-bottom:8px; }
+  .my-listing-note { color:#f2a7a7; font-size:13px; line-height:1.8; margin-bottom:8px; white-space:pre-wrap; }
   .chat-notice { color:var(--muted); font-size:12px; line-height:1.8; margin:8px 0 12px; }
   .chat-messages { display:flex; flex-direction:column; gap:8px; min-height:140px; max-height:52vh; overflow-y:auto; padding:10px; background:#1d1e23; border-radius:14px; }
   .bubble { max-width:86%; padding:10px 12px; border-radius:14px; background:var(--card); align-self:flex-start; overflow-wrap:anywhere; unicode-bidi:plaintext; text-align:start; line-height:1.7; }
@@ -84,6 +88,34 @@
   <div class="sub">پیام‌های مربوط به آگهی‌های شما</div>
   <div id="conversationList"></div>
   <div id="conversationsMsg" class="msg"></div>
+</div>
+
+<div id="myListingsView" class="hidden">
+  <h1>آگهی‌های من</h1>
+  <div class="sub">وضعیت آگهی‌ها و موارد نیازمند اصلاح</div>
+  <div id="myListingsList"></div>
+  <div id="myListingsMsg" class="msg"></div>
+</div>
+
+<div id="editListingView" class="hidden">
+  <span id="editBack" class="back">بازگشت به آگهی‌های من ←</span>
+  <h1>ویرایش آگهی</h1>
+  <div class="sub">پس از ارسال دوباره، آگهی برای تأیید مدیر می‌رود. عکس‌های فعلی حفظ می‌شوند.</div>
+  <label>عنوان آگهی</label>
+  <input id="editTitle" class="field" maxlength="100" placeholder="عنوان آگهی">
+  <label>دسته‌بندی</label>
+  <select id="editCat" class="field"></select>
+  <label>قیمت</label>
+  <div class="types" id="editTypes">
+    <div data-t="fixed" class="active">عددی</div>
+    <div data-t="negotiable">توافقی</div>
+    <div data-t="free">رایگان</div>
+  </div>
+  <input id="editPrice" class="field" type="number" inputmode="numeric" placeholder="قیمت به تومان">
+  <label>توضیحات (۱۰ تا ۵۰۰ نویسه)</label>
+  <textarea id="editDescription" class="field" maxlength="500" placeholder="توضیحات آگهی..."></textarea>
+  <button id="editSubmit" class="btn">ارسال دوباره برای تأیید</button>
+  <div id="editMsg" class="msg"></div>
 </div>
 
 <div id="chatView" class="hidden">
@@ -126,7 +158,7 @@
   <span id="navHome">خانه</span>
   <span id="navChats">گفتگوها <b id="unreadBadge" class="unread-badge hidden"></b></span>
   <span id="navAdd" class="add">ثبت آگهی</span>
-  <span>حساب من</span>
+  <span id="navMyListings">آگهی‌های من</span>
 </div>
 
 <script>
@@ -143,6 +175,8 @@
   let priceType = 'fixed';
   let pickedImages = [];
   let currentChat = null;
+  let editingListing = null;
+  let editPriceType = 'fixed';
   let chatPollTimer = null;
   let chatRequestBusy = false;
   let unreadRefreshBusy = false;
@@ -154,7 +188,7 @@
   }
 
   function show(view) {
-    for (const name of ['home', 'detail', 'chats', 'chat', 'add']) {
+    for (const name of ['home', 'detail', 'chats', 'chat', 'myListings', 'editListing', 'add']) {
       document.getElementById(name + 'View').classList.toggle('hidden', view !== name);
     }
   }
@@ -175,6 +209,30 @@
     try { out = await res.json(); } catch { throw new Error('پاسخ سرور قابل خواندن نیست.'); }
     if (!res.ok || out.error) throw new Error(out.error || 'ارتباط با گفتگو برقرار نشد.');
     return out;
+  }
+
+  async function ownerRequest(action, values = {}) {
+    if (!tg?.initData) throw new Error('برای مدیریت آگهی، برنامه را از داخل تلگرام باز کن.');
+    const res = await fetch(SUPABASE_URL + '/functions/v1/' + CREATE_FUNCTION, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+      body: JSON.stringify({ action, initData: tg.initData, ...values }),
+    });
+    let out;
+    try { out = await res.json(); } catch { throw new Error('پاسخ سرور قابل خواندن نیست.'); }
+    if (!res.ok || out.error) throw new Error(out.error || 'ارتباط با آگهی‌ها برقرار نشد.');
+    return out;
+  }
+
+  function listingStatusText(status) {
+    return ({
+      pending: 'در انتظار بررسی',
+      active: 'منتشر شده',
+      needs_revision: 'نیازمند اصلاح',
+      rejected: 'رد شده',
+      sold: 'فروخته شده',
+      hidden: 'پنهان',
+    })[status] || 'نامشخص';
   }
 
   async function refreshUnreadBadge() {
@@ -199,8 +257,10 @@
     const { data } = await db.from('categories').select('id,name').order('id');
     const box = document.getElementById('cats');
     const sel = document.getElementById('fCat');
+    const editSel = document.getElementById('editCat');
     box.innerHTML = '';
     if (!sel.options.length) (data || []).forEach(c => sel.add(new Option(c.name, c.id)));
+    if (!editSel.options.length) (data || []).forEach(c => editSel.add(new Option(c.name, c.id)));
     (data || []).forEach(c => {
       const d = document.createElement('div');
       d.className = 'cat' + (activeCat === c.id ? ' active' : '');
@@ -372,6 +432,64 @@
     }
   }
 
+  async function loadMyListings() {
+    stopChatPolling();
+    currentChat = null;
+    show('myListings');
+    const list = document.getElementById('myListingsList');
+    const msg = document.getElementById('myListingsMsg');
+    list.innerHTML = '';
+    msg.textContent = 'در حال بارگذاری آگهی‌ها...';
+    try {
+      const out = await ownerRequest('my_listings');
+      const listings = out.listings || [];
+      msg.textContent = listings.length ? '' : 'هنوز آگهی‌ای ثبت نکرده‌ای.';
+      listings.forEach(listing => {
+        const card = document.createElement('div');
+        card.className = 'my-listing';
+        const title = document.createElement('div');
+        title.className = 'my-listing-title';
+        title.textContent = listing.title;
+        const status = document.createElement('div');
+        status.className = 'my-listing-status';
+        status.textContent = listingStatusText(listing.status);
+        card.append(title, status);
+        if (listing.status === 'needs_revision' && listing.review_note) {
+          const note = document.createElement('div');
+          note.className = 'my-listing-note';
+          note.textContent = 'علت اصلاح: ' + listing.review_note;
+          card.appendChild(note);
+        }
+        if (listing.status === 'needs_revision') {
+          const edit = document.createElement('button');
+          edit.className = 'btn';
+          edit.textContent = 'ویرایش و ارسال دوباره';
+          edit.onclick = () => openEditListing(listing);
+          card.appendChild(edit);
+        }
+        list.appendChild(card);
+      });
+    } catch (error) {
+      msg.textContent = error.message;
+    }
+  }
+
+  function openEditListing(listing) {
+    editingListing = listing;
+    document.getElementById('editTitle').value = listing.title || '';
+    document.getElementById('editCat').value = String(listing.category_id || '');
+    document.getElementById('editDescription').value = listing.description || '';
+    document.getElementById('editPrice').value = listing.price ?? '';
+    editPriceType = listing.price_type || 'fixed';
+    document.querySelectorAll('#editTypes div').forEach(el => {
+      el.classList.toggle('active', el.dataset.t === editPriceType);
+    });
+    document.getElementById('editPrice').classList.toggle('hidden', editPriceType !== 'fixed');
+    document.getElementById('editMsg').textContent = '';
+    document.getElementById('editMsg').style.color = '';
+    show('editListing');
+  }
+
   document.getElementById('chatSend').onclick = sendChatMessage;
   document.getElementById('chatInput').addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -380,12 +498,14 @@
     }
   });
   document.getElementById('chatBack').onclick = loadConversations;
+  document.getElementById('editBack').onclick = loadMyListings;
   document.getElementById('chatBtn').onclick = () => {
     document.getElementById('dMsg').textContent = 'برای گفتگو، آگهی را دوباره باز کن.';
   };
   document.getElementById('backBtn').onclick = () => show('home');
   document.getElementById('navHome').onclick = () => { stopChatPolling(); show('home'); loadListings(); };
   document.getElementById('navChats').onclick = loadConversations;
+  document.getElementById('navMyListings').onclick = loadMyListings;
   document.getElementById('navAdd').onclick = () => { stopChatPolling(); show('add'); };
 
   document.querySelectorAll('#fTypes div').forEach(el => {
@@ -395,6 +515,42 @@
       document.getElementById('fPrice').classList.toggle('hidden', priceType !== 'fixed');
     };
   });
+
+  document.querySelectorAll('#editTypes div').forEach(el => {
+    el.onclick = () => {
+      editPriceType = el.dataset.t;
+      document.querySelectorAll('#editTypes div').forEach(x => x.classList.toggle('active', x === el));
+      document.getElementById('editPrice').classList.toggle('hidden', editPriceType !== 'fixed');
+    };
+  });
+
+  document.getElementById('editSubmit').onclick = async () => {
+    const button = document.getElementById('editSubmit');
+    const msg = document.getElementById('editMsg');
+    if (!editingListing) return;
+    button.disabled = true;
+    msg.style.color = '';
+    msg.textContent = 'در حال ذخیره و ارسال برای بررسی...';
+    try {
+      await ownerRequest('update_my_listing', {
+        listing_id: editingListing.id,
+        title: document.getElementById('editTitle').value,
+        description: document.getElementById('editDescription').value,
+        category_id: document.getElementById('editCat').value,
+        price_type: editPriceType,
+        price: document.getElementById('editPrice').value,
+      });
+      msg.style.color = '#6fcf97';
+      msg.textContent = 'آگهی برای بررسی دوباره فرستاده شد.';
+      editingListing = null;
+      setTimeout(loadMyListings, 900);
+    } catch (error) {
+      msg.style.color = '#eb5757';
+      msg.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
 
   function shrinkImage(file) {
     return new Promise((resolve, reject) => {
