@@ -213,6 +213,18 @@
     chatPollTimer = null;
   }
 
+  function telegramAuthDiagnostic() {
+    const app = window.Telegram?.WebApp;
+    const initData = app?.initData;
+    return [
+      `کد تلگرام: ${app ? 'بارگذاری شده' : 'پیدا نشد'}`,
+      `نسخه: ${app?.version || 'نامشخص'}`,
+      `سکو: ${app?.platform || 'نامشخص'}`,
+      `داده‌ی ورود: ${typeof initData === 'string' && initData.length ? 'رسیده' : 'خالی'}`,
+      `نشانه‌ی کاربر: ${app?.initDataUnsafe?.user ? 'وجود دارد؛ فقط برای عیب‌یابی' : 'وجود ندارد'}`,
+    ].join(' | ');
+  }
+
   async function getTelegramInitData() {
     const app = window.Telegram?.WebApp;
     if (app) {
@@ -227,7 +239,7 @@
     }
 
     throw new Error(
-      'تلگرام صفحه را باز کرده، اما اطلاعات ورود را نفرستاده. مینی‌اپ را ببند و از دکمه‌ی «باز کردن بازار محلی» دوباره اجرا کن.',
+      `تلگرام صفحه را باز کرده، اما اطلاعات ورود را نفرستاده. ${telegramAuthDiagnostic()}`,
     );
   }
 
