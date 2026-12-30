@@ -211,12 +211,30 @@
     chatPollTimer = null;
   }
 
+  async function getTelegramInitData() {
+    const app = window.Telegram?.WebApp;
+    if (app) {
+      app.ready();
+      app.expand();
+    }
+
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const initData = window.Telegram?.WebApp?.initData;
+      if (typeof initData === 'string' && initData.length > 0) return initData;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    throw new Error(
+      'تلگرام صفحه را باز کرده، اما اطلاعات ورود را نفرستاده. مینی‌اپ را ببند و از دکمه‌ی «باز کردن بازار محلی» دوباره اجرا کن.',
+    );
+  }
+
   async function chatRequest(action, values = {}) {
-    if (!tg?.initData) throw new Error('داده‌ی ورود تلگرام به صفحه نرسیده؛ برنامه را از دکمه‌ی ربات باز کن.');
+    const initData = await getTelegramInitData();
     const res = await fetch(SUPABASE_URL + '/functions/v1/' + CHAT_FUNCTION, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
-      body: JSON.stringify({ action, initData: tg.initData, ...values }),
+      body: JSON.stringify({ action, initData, ...values }),
     });
     let out;
     try { out = await res.json(); } catch { throw new Error('پاسخ سرور قابل خواندن نیست.'); }
@@ -225,11 +243,11 @@
   }
 
   async function ownerRequest(action, values = {}) {
-    if (!tg?.initData) throw new Error('داده‌ی ورود تلگرام به صفحه نرسیده؛ برنامه را از دکمه‌ی ربات باز کن.');
+    const initData = await getTelegramInitData();
     const res = await fetch(SUPABASE_URL + '/functions/v1/' + CREATE_FUNCTION, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
-      body: JSON.stringify({ action, initData: tg.initData, ...values }),
+      body: JSON.stringify({ action, initData, ...values }),
     });
     let out;
     try { out = await res.json(); } catch { throw new Error('پاسخ سرور قابل خواندن نیست.'); }
@@ -728,7 +746,13 @@
     const msg = document.getElementById('fMsg');
     const btn = document.getElementById('fSubmit');
     msg.style.color = '';
-    if (!tg || !tg.initData) { msg.textContent = 'این صفحه باید از داخل تلگرام باز بشه'; return; }
+    let initData;
+    try {
+      initData = await getTelegramInitData();
+    } catch (error) {
+      msg.textContent = error.message;
+      return;
+    }
     if (pickedImages.length < 1) { msg.style.color = '#eb5757'; msg.textContent = 'حداقل یه عکس انتخاب کن'; return; }
     btn.disabled = true;
     msg.textContent = 'در حال ارسال...';
@@ -737,7 +761,7 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
         body: JSON.stringify({
-          initData: tg.initData,
+          initData,
           title: document.getElementById('fTitle').value,
           description: document.getElementById('fDesc').value,
           category_id: document.getElementById('fCat').value,
