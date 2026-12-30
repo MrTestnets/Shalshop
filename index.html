@@ -25,6 +25,7 @@
   .item .t { padding:8px 10px 2px; font-size:14px; }
   .item .p { padding:0 10px 10px; color:var(--gold); font-size:13px; }
   .empty { color:var(--muted); text-align:center; padding:30px 0; }
+  .app-notice { display:none; margin:12px 0; padding:12px; border:1px solid #8b5a2b; border-radius:12px; color:#f0c58a; font-size:13px; line-height:1.8; overflow-wrap:anywhere; }
   .nav { position:fixed; bottom:0; left:0; right:0; background:var(--card); display:flex; justify-content:space-around; align-items:center; padding:12px 0; font-size:13px; color:var(--muted); }
   .nav span { cursor:pointer; }
   .nav .add { color:var(--bg); background:var(--gold); padding:8px 18px; border-radius:12px; }
@@ -72,6 +73,7 @@
 <div id="homeView">
   <h1>بازار محلی</h1>
   <div class="sub">خرید و فروش آسان در منطقه شما</div>
+  <div id="appNotice" class="app-notice" role="status"></div>
   <input id="q" class="search" placeholder="جستجوی کالا و آگهی...">
   <div id="cats" class="cats"></div>
   <h2>آگهی‌های جدید</h2>
@@ -798,10 +800,14 @@
   ownerRequest('admin_deleted_listings')
     .then(out => {
       document.getElementById('navAdminArchive').classList.toggle('hidden', out.is_admin !== true);
+      if (out.is_admin === true) document.getElementById('appNotice').style.display = 'none';
     })
     .catch(error => {
       console.error('Could not verify admin archive access:', error);
       document.getElementById('navAdminArchive').classList.add('hidden');
+      const notice = document.getElementById('appNotice');
+      notice.textContent = 'بایگانی مدیر بارگذاری نشد: ' + error.message;
+      notice.style.display = 'block';
     });
   setInterval(refreshUnreadBadge, 15000);
   const launchParams = new URLSearchParams(window.location.search);
