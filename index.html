@@ -232,6 +232,7 @@
       rejected: 'رد شده',
       sold: 'فروخته شده',
       hidden: 'پنهان',
+      deleted: 'حذف‌شده',
     })[status] || 'نامشخص';
   }
 
@@ -442,7 +443,7 @@
     msg.textContent = 'در حال بارگذاری آگهی‌ها...';
     try {
       const out = await ownerRequest('my_listings');
-      const listings = out.listings || [];
+      const listings = (out.listings || []).filter(listing => listing.status !== 'deleted');
       msg.textContent = listings.length ? '' : 'هنوز آگهی‌ای ثبت نکرده‌ای.';
       listings.forEach(listing => {
         const card = document.createElement('div');
@@ -460,12 +461,34 @@
           note.textContent = 'علت اصلاح: ' + listing.review_note;
           card.appendChild(note);
         }
-        if (listing.status === 'needs_revision') {
+        if (listing.status === 'needs_revision' || listing.status === 'active') {
           const edit = document.createElement('button');
           edit.className = 'btn';
-          edit.textContent = 'ویرایش و ارسال دوباره';
+          edit.textContent = listing.status === 'active'
+            ? 'ویرایش و ارسال برای تأیید'
+            : 'ویرایش و ارسال دوباره';
           edit.onclick = () => openEditListing(listing);
           card.appendChild(edit);
+        }
+        if (listing.status === 'active') {
+          const hide = document.createElement('button');
+          hide.className = 'btn';
+          hide.style.background = '#4a3030';
+          hide.style.color = 'var(--text)';
+          hide.textContent = 'پنهان‌کردن آگهی';
+          hide.onclick = async () => {
+            if (!window.confirm('آگهی از دید عموم پنهان می‌شود و سابقه‌اش برای مدیر می‌ماند. ادامه می‌دهی؟')) return;
+            hide.disabled = true;
+            try {
+              await ownerRequest('delete_my_listing', { listing_id: listing.id });
+              card.remove();
+              if (!list.children.length) msg.textContent = 'آگهی فعالی برای نمایش نداری.';
+            } catch (error) {
+              hide.disabled = false;
+              msg.textContent = error.message;
+            }
+          };
+          card.appendChild(hide);
         }
         list.appendChild(card);
       });
