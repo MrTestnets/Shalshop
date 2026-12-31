@@ -17,7 +17,7 @@
   label { display:block; font-size:13px; color:var(--muted); margin:6px 0; }
   h2 { font-size:17px; margin:18px 0 10px; }
   .cats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
-  .cat { background:var(--card); border-radius:16px; height:56px; padding:4px 5px; text-align:center; font-size:12px; border:1px solid #303238; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; cursor:pointer; box-shadow:0 8px 18px rgba(0,0,0,.12); }
+  .cat { background:var(--card); border-radius:16px; height:60px; padding:4px 5px; text-align:center; font-size:12px; border:1px solid #303238; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; cursor:pointer; box-shadow:0 8px 18px rgba(0,0,0,.12); }
   .cat.active { border-color:var(--gold); color:var(--gold); background:#2b2b28; }
   .cat-icon { width:36px; height:36px; display:grid; place-items:center; overflow:hidden; }
   .cat.active .cat-icon { filter:brightness(1.12); }
@@ -29,7 +29,7 @@
   .item .t { padding:9px 10px 3px; font-size:14px; line-height:1.5; min-height:44px; }
   .item .p { padding:0 10px 12px; color:var(--gold); font-size:13px; }
   .empty { color:var(--muted); text-align:center; padding:30px 0; }
-  .nav { position:fixed; z-index:20; bottom:0; left:0; right:0; min-height:74px; background:rgba(35,37,43,.97); border-top:1px solid #303238; display:grid; grid-template-columns:repeat(4,1fr); align-items:center; padding:7px 8px 8px; font-size:11px; color:var(--muted); box-shadow:0 -8px 24px rgba(0,0,0,.22); backdrop-filter:blur(12px); }
+  .nav { position:fixed; z-index:20; bottom:0; left:0; right:0; min-height:74px; background:rgba(35,37,43,.97); border-top:1px solid #303238; display:grid; grid-template-columns:repeat(5,1fr); align-items:center; padding:7px 4px 8px; font-size:11px; color:var(--muted); box-shadow:0 -8px 24px rgba(0,0,0,.22); backdrop-filter:blur(12px); }
   .nav > .nav-item { min-height:58px; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; position:relative; }
   .nav > .nav-item.active { color:var(--gold); }
   .nav-icon { width:24px; height:24px; display:grid; place-items:center; }
@@ -60,6 +60,10 @@
   .my-listing-title { font-size:15px; margin-bottom:8px; }
   .my-listing-status { color:var(--gold); font-size:13px; margin-bottom:8px; }
   .my-listing-note { color:#f2a7a7; font-size:13px; line-height:1.8; margin-bottom:8px; white-space:pre-wrap; }
+  .archive-card { background:var(--card); border:1px solid #35373e; border-radius:14px; padding:12px; margin:10px 0; }
+  .archive-card img { width:100%; height:150px; object-fit:cover; border-radius:10px; margin-bottom:8px; }
+  .archive-title { font-size:15px; margin-bottom:6px; }
+  .archive-meta { color:var(--muted); font-size:12px; line-height:1.7; }
   .chat-notice { color:var(--muted); font-size:12px; line-height:1.8; margin:8px 0 12px; }
   .chat-messages { display:flex; flex-direction:column; gap:8px; min-height:140px; max-height:52vh; overflow-y:auto; padding:10px; background:#1d1e23; border-radius:14px; }
   .bubble { max-width:86%; padding:10px 12px; border-radius:14px; background:var(--card); align-self:flex-start; overflow-wrap:anywhere; unicode-bidi:plaintext; text-align:start; line-height:1.7; }
@@ -104,6 +108,13 @@
   <div class="sub">وضعیت آگهی‌ها و موارد نیازمند اصلاح</div>
   <div id="myListingsList"></div>
   <div id="myListingsMsg" class="msg"></div>
+</div>
+
+<div id="archiveView" class="hidden">
+  <h1>بایگانی</h1>
+  <div class="sub">آگهی‌های حذف‌شده توسط کاربران</div>
+  <div id="archiveList"></div>
+  <div id="archiveMsg" class="msg"></div>
 </div>
 
 <div id="editListingView" class="hidden">
@@ -180,6 +191,10 @@
     <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c.5-4 3-6 7-6s6.5 2 7 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
     <span>آگهی‌های من</span>
   </span>
+  <span id="navArchive" class="nav-item hidden">
+    <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16v13H4V7zM3 4h18v3H3V4zM9 11h6" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
+    <span>بایگانی</span>
+  </span>
 </div>
 
 <script>
@@ -245,7 +260,7 @@
   }
 
   function show(view) {
-    for (const name of ['home', 'detail', 'chats', 'chat', 'myListings', 'editListing', 'add']) {
+    for (const name of ['home', 'detail', 'chats', 'chat', 'myListings', 'editListing', 'add', 'archive']) {
       document.getElementById(name + 'View').classList.toggle('hidden', view !== name);
     }
     document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
@@ -253,6 +268,7 @@
     if (view === 'chats' || view === 'chat') document.getElementById('navChats').classList.add('active');
     if (view === 'add') document.getElementById('navAdd').classList.add('active');
     if (view === 'myListings' || view === 'editListing') document.getElementById('navMyListings').classList.add('active');
+    if (view === 'archive') document.getElementById('navArchive').classList.add('active');
   }
 
   function stopChatPolling() {
@@ -312,6 +328,16 @@
       console.error('Unread count could not be refreshed:', error);
     } finally {
       unreadRefreshBusy = false;
+    }
+  }
+
+  async function refreshAdminNavigation() {
+    if (!tg?.initData) return;
+    try {
+      const out = await ownerRequest('admin_deleted_listings');
+      document.getElementById('navArchive').classList.toggle('hidden', out.is_admin !== true);
+    } catch (error) {
+      document.getElementById('navArchive').classList.add('hidden');
     }
   }
 
@@ -496,6 +522,49 @@
     }
   }
 
+  async function loadArchive() {
+    stopChatPolling();
+    currentChat = null;
+    show('archive');
+    const list = document.getElementById('archiveList');
+    const msg = document.getElementById('archiveMsg');
+    list.innerHTML = '';
+    msg.textContent = 'در حال بارگذاری بایگانی...';
+    try {
+      const out = await ownerRequest('admin_deleted_listings');
+      if (out.is_admin !== true) {
+        document.getElementById('navArchive').classList.add('hidden');
+        show('home');
+        return;
+      }
+      const listings = out.listings || [];
+      msg.textContent = listings.length ? '' : 'آگهی حذف‌شده‌ای در بایگانی نیست.';
+      listings.forEach(listing => {
+        const card = document.createElement('div');
+        card.className = 'archive-card';
+        if (listing.images && listing.images[0]) {
+          const image = document.createElement('img');
+          image.src = listing.images[0];
+          image.alt = '';
+          card.appendChild(image);
+        }
+        const title = document.createElement('div');
+        title.className = 'archive-title';
+        title.textContent = listing.title || 'آگهی حذف‌شده';
+        const meta = document.createElement('div');
+        meta.className = 'archive-meta';
+        const deletedAt = listing.deleted_at
+          ? new Date(listing.deleted_at).toLocaleString('fa-IR')
+          : '';
+        meta.textContent = [listing.owner_name, deletedAt].filter(Boolean).join(' • ');
+        card.append(title, meta);
+        list.appendChild(card);
+      });
+    } catch (error) {
+      msg.textContent = error.message;
+    }
+  }
+
   async function loadMyListings() {
     stopChatPolling();
     currentChat = null;
@@ -570,6 +639,7 @@
   document.getElementById('navHome').onclick = () => { stopChatPolling(); show('home'); loadListings(); };
   document.getElementById('navChats').onclick = loadConversations;
   document.getElementById('navMyListings').onclick = loadMyListings;
+  document.getElementById('navArchive').onclick = loadArchive;
   document.getElementById('navAdd').onclick = () => { stopChatPolling(); show('add'); };
 
   document.querySelectorAll('#fTypes div').forEach(el => {
@@ -707,6 +777,7 @@
   loadCats();
   loadListings();
   refreshUnreadBadge();
+  refreshAdminNavigation();
   setInterval(refreshUnreadBadge, 15000);
   const launchParams = new URLSearchParams(window.location.search);
   const launchListingId = launchParams.get('listing_id');
