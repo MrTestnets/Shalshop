@@ -62,8 +62,22 @@
   .my-listing-status { color:var(--gold); font-size:13px; margin-bottom:8px; }
   .my-listing-note { color:#f2a7a7; font-size:13px; line-height:1.8; margin-bottom:8px; white-space:pre-wrap; }
   .archive-card { background:var(--card); border:1px solid #35373e; border-radius:14px; padding:12px; margin:10px 0; }
-  .archive-card img { width:100%; height:150px; object-fit:cover; border-radius:10px; margin-bottom:8px; }
+  .archive-images { display:flex; gap:6px; overflow-x:auto; margin-bottom:8px; }
+  .archive-card img { width:82px; height:82px; flex:none; object-fit:cover; border-radius:10px; }
   .archive-title { font-size:15px; margin-bottom:6px; }
+  .archive-actions { display:flex; justify-content:flex-end; gap:8px; direction:ltr; margin-top:10px; }
+  .archive-action { width:38px; height:38px; border:1px solid #45484f; border-radius:10px; background:#303238; color:var(--text); display:grid; place-items:center; cursor:pointer; }
+  .archive-action svg { width:18px; height:18px; }
+  .archive-action.starred { color:var(--gold); border-color:var(--gold); }
+  .archive-action.danger { color:#f2a7a7; }
+  .archive-modal { position:fixed; z-index:50; inset:0; background:rgba(10,10,12,.88); display:flex; align-items:flex-end; }
+  .archive-modal.hidden { display:none; }
+  .archive-panel { width:100%; max-height:82vh; overflow-y:auto; background:var(--card); border-radius:18px 18px 0 0; padding:16px 16px 24px; }
+  .archive-detail-images { display:flex; gap:8px; overflow-x:auto; margin-bottom:12px; }
+  .archive-detail-images img { width:180px; height:130px; flex:none; object-fit:cover; border-radius:12px; }
+  .archive-description { line-height:1.8; white-space:pre-wrap; margin:8px 0 16px; }
+  .archive-chat { border:1px solid #35373e; border-radius:12px; padding:10px; margin:8px 0; }
+  .archive-chat-meta { color:var(--muted); font-size:11px; margin-bottom:4px; }
   .listing-actions { display:flex; justify-content:flex-end; gap:8px; direction:ltr; margin-top:10px; }
   .listing-action { width:38px; height:38px; border:1px solid #45484f; border-radius:10px; background:#303238; color:var(--text); display:grid; place-items:center; cursor:pointer; }
   .listing-action svg { width:18px; height:18px; }
@@ -119,6 +133,14 @@
   <div class="sub">آگهی‌های حذف‌شده</div>
   <div id="archiveList"></div>
   <div id="archiveMsg" class="msg"></div>
+</div>
+
+<div id="archiveModal" class="archive-modal hidden" role="dialog" aria-modal="true">
+  <div class="archive-panel">
+    <span id="archiveModalClose" class="back">بستن ←</span>
+    <h2 id="archiveModalTitle"></h2>
+    <div id="archiveModalContent"></div>
+  </div>
 </div>
 
 <div id="editListingView" class="hidden">
@@ -550,14 +572,28 @@
       }
       const listings = out.listings || [];
       msg.textContent = listings.length ? '' : 'آگهی حذف‌شده‌ای نیست.';
+      await Promise.all(listings.map(async listing => {
+        const { data } = await db
+          .from('messages')
+          .select('body,created_at')
+          .eq('listing_id', listing.id)
+          .order('created_at', { ascending: false })
+          .limit(10);
+        listing.chats = data || [];
+      }));
       listings.forEach(listing => {
         const card = document.createElement('div');
         card.className = 'archive-card';
         if (listing.images && listing.images[0]) {
-          const image = document.createElement('img');
-          image.src = listing.images[0];
-          image.alt = '';
-          card.appendChild(image);
+          const images = document.createElement('div');
+          images.className = 'archive-images';
+          listing.images.forEach(src => {
+            const image = document.createElement('img');
+            image.src = src;
+            image.alt = '';
+            images.appendChild(image);
+          });
+          card.appendChild(images);
         }
         const title = document.createElement('div');
         title.className = 'archive-title';
@@ -569,11 +605,151 @@
           : '';
         meta.textContent = [listing.owner_name, deletedAt].filter(Boolean).join(' • ');
         card.append(title, meta);
+
+        const actions = document.createElement('div');
+        actions.className = 'archive-actions';
+
+        const view = document.createElement('button');
+        view.className = 'archive-action';
+        view.title = 'مشاهدهٔ اطلاعات آگهی';
+        view.setAttribute('aria-label', 'مشاهدهٔ اطلاعات آگهی');
+        view.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/></svg>';
+        view.onclick = () => openArchiveListing(listing, 'details');
+        actions.appendChild(view);
+
+        const chats = document.createElement('button');
+        chats.className = 'archive-action';
+        chats.title = '۱۰ گفتگوی اخیر';
+        chats.setAttribute('aria-label', '۱۰ گفتگوی اخیر');
+        chats.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 9h8M8 12h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+        chats.onclick = () => openArchiveListing(listing, 'chats');
+        actions.appendChild(chats);
+
+        const star = document.createElement('button');
+        star.className = 'archive-action';
+        star.title = 'علامت‌گذاری آگهی';
+        star.setAttribute('aria-label', 'علامت‌گذاری آگهی');
+        const starred = isArchiveStarred(listing.id);
+        star.classList.toggle('starred', starred);
+        star.innerHTML = '<svg viewBox="0 0 24 24" fill="' + (starred ? 'currentColor' : 'none') + '" aria-hidden="true"><path d="M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+        star.onclick = () => {
+          toggleArchiveStar(listing.id);
+          const active = isArchiveStarred(listing.id);
+          star.classList.toggle('starred', active);
+          star.querySelector('svg').setAttribute('fill', active ? 'currentColor' : 'none');
+        };
+        actions.appendChild(star);
+
+        const purge = document.createElement('button');
+        purge.className = 'archive-action danger';
+        purge.title = 'حذف دائمی';
+        purge.setAttribute('aria-label', 'حذف دائمی');
+        purge.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        purge.onclick = () => purgeArchivedListing(listing);
+        actions.appendChild(purge);
+
+        card.appendChild(actions);
         list.appendChild(card);
       });
     } catch (error) {
       msg.textContent = error.message;
     }
+  }
+
+  function archiveStarStorageKey() {
+    return 'shalshop_archive_starred';
+  }
+
+  function isArchiveStarred(listingId) {
+    try {
+      const ids = JSON.parse(localStorage.getItem(archiveStarStorageKey()) || '[]');
+      return Array.isArray(ids) && ids.includes(String(listingId));
+    } catch {
+      return false;
+    }
+  }
+
+  function toggleArchiveStar(listingId) {
+    let ids = [];
+    try {
+      ids = JSON.parse(localStorage.getItem(archiveStarStorageKey()) || '[]');
+      if (!Array.isArray(ids)) ids = [];
+    } catch {
+      ids = [];
+    }
+    const id = String(listingId);
+    ids = ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id];
+    localStorage.setItem(archiveStarStorageKey(), JSON.stringify(ids));
+  }
+
+  async function purgeArchivedListing(listing) {
+    if (!window.confirm('آگهی «' + (listing.title || '') + '» به‌طور دائمی حذف شود؟')) return;
+    try {
+      await ownerRequest('admin_purge_listing', { listing_id: listing.id });
+      await loadArchive();
+    } catch (error) {
+      alert(error.message);
+    }
+  }
+
+  function openArchiveListing(listing, section) {
+    document.getElementById('archiveModalTitle').textContent =
+      section === 'chats' ? '۱۰ گفتگوی اخیر' : 'اطلاعات آگهی';
+    const content = document.getElementById('archiveModalContent');
+    content.innerHTML = '';
+
+    if (section === 'details') {
+      if (listing.images && listing.images.length) {
+        const images = document.createElement('div');
+        images.className = 'archive-detail-images';
+        listing.images.forEach(src => {
+          const image = document.createElement('img');
+          image.src = src;
+          image.alt = '';
+          images.appendChild(image);
+        });
+        content.appendChild(images);
+      }
+      const description = document.createElement('div');
+      description.className = 'archive-description';
+      description.textContent = listing.description || 'توضیحی ثبت نشده است.';
+      content.appendChild(description);
+      const meta = document.createElement('div');
+      meta.className = 'my-listing-status';
+      meta.textContent =
+        'عنوان: ' + (listing.title || 'آگهی') +
+        '\nقیمت: ' + (listing.price_type === 'free'
+          ? 'رایگان'
+          : listing.price_type === 'negotiable'
+            ? 'قیمت توافقی'
+            : listing.price != null ? Number(listing.price).toLocaleString('fa-IR') + ' تومان' : 'نامشخص') +
+        '\nصاحب آگهی: ' + (listing.owner_name || 'نامشخص');
+      content.appendChild(meta);
+    } else {
+      const chats = listing.chats || [];
+      if (!chats.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = 'گفتگویی برای این آگهی یافت نشد.';
+        content.appendChild(empty);
+      } else {
+        chats.forEach(chat => {
+          const card = document.createElement('div');
+          card.className = 'archive-chat';
+          const meta = document.createElement('div');
+          meta.className = 'archive-chat-meta';
+          meta.textContent = chat.created_at
+            ? new Date(chat.created_at).toLocaleString('fa-IR')
+            : '';
+          const body = document.createElement('div');
+          body.dir = 'auto';
+          body.textContent = chat.body || '';
+          card.append(meta, body);
+          content.appendChild(card);
+        });
+      }
+    }
+    document.getElementById('archiveModal').classList.remove('hidden');
   }
 
   async function loadMyListings() {
@@ -669,6 +845,9 @@
   });
   document.getElementById('chatBack').onclick = loadConversations;
   document.getElementById('editBack').onclick = loadMyListings;
+  document.getElementById('archiveModalClose').onclick = () => {
+    document.getElementById('archiveModal').classList.add('hidden');
+  };
   document.getElementById('chatBtn').onclick = () => {
     document.getElementById('dMsg').textContent = 'برای گفتگو، آگهی را دوباره باز کن.';
   };
