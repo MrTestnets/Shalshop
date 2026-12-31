@@ -107,13 +107,6 @@
   <div id="myListingsMsg" class="msg"></div>
 </div>
 
-<div id="archiveView" class="hidden">
-  <h1>بایگانی</h1>
-  <div class="sub">آگهی‌های حذف‌شده</div>
-  <div id="archiveList"></div>
-  <div id="archiveMsg" class="msg"></div>
-</div>
-
 <div id="editListingView" class="hidden">
   <span id="editBack" class="back">بازگشت به آگهی‌های من ←</span>
   <h1>ویرایش آگهی</h1>
@@ -188,10 +181,6 @@
     <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c.5-4 3-6 7-6s6.5 2 7 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
     <span>آگهی‌های من</span>
   </span>
-  <span id="navArchive" class="nav-item hidden">
-    <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16v13H4V7zM3 4h18v3H3V4zM9 11h6" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
-    <span>بایگانی</span>
-  </span>
 </div>
 
 <script>
@@ -199,10 +188,31 @@
   const SUPABASE_KEY = "sb_publishable_qDJilQfGqTaVCRRgcaUo5Q_6ShkMFjl";
   const CREATE_FUNCTION = "clever-api";
   const CHAT_FUNCTION = "chat-api";
+  const ADMIN_ID = 1061011019;
 
   const tg = window.Telegram?.WebApp;
   if (tg) { tg.ready(); tg.expand(); }
   const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  function createAdminArchiveIcon() {
+    const userId = tg?.initDataUnsafe?.user?.id;
+    if (Number(userId) !== ADMIN_ID) return;
+
+    const nav = document.querySelector('.nav');
+    if (!nav) return;
+
+    const archive = document.createElement('span');
+    archive.id = 'navArchive';
+    archive.className = 'nav-item';
+    archive.innerHTML =
+      '<span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+      '<path d="M4 7h16v13H4V7zM3 4h18v3H3V4zM9 11h6" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>' +
+      '<span>بایگانی</span>';
+    nav.appendChild(archive);
+    nav.classList.add('admin');
+  }
+
+  createAdminArchiveIcon();
 
   let activeCat = null;
   let priceType = 'fixed';
@@ -257,7 +267,7 @@
   }
 
   function show(view) {
-    for (const name of ['home', 'detail', 'chats', 'chat', 'myListings', 'editListing', 'add', 'archive']) {
+    for (const name of ['home', 'detail', 'chats', 'chat', 'myListings', 'editListing', 'add']) {
       document.getElementById(name + 'View').classList.toggle('hidden', view !== name);
     }
     document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
@@ -265,7 +275,6 @@
     if (view === 'chats' || view === 'chat') document.getElementById('navChats').classList.add('active');
     if (view === 'add') document.getElementById('navAdd').classList.add('active');
     if (view === 'myListings' || view === 'editListing') document.getElementById('navMyListings').classList.add('active');
-    if (view === 'archive') document.getElementById('navArchive').classList.add('active');
   }
 
   function stopChatPolling() {
@@ -308,24 +317,6 @@
       sold: 'فروخته شده',
       hidden: 'پنهان',
     })[status] || 'نامشخص';
-  }
-
-  async function refreshAdminNavigation() {
-    const nav = document.querySelector('.nav');
-    const archive = document.getElementById('navArchive');
-    archive.classList.add('hidden');
-    nav.classList.remove('admin');
-    if (!tg?.initData) return;
-    try {
-      const out = await ownerRequest('admin_deleted_listings');
-      if (out.is_admin === true) {
-        archive.classList.remove('hidden');
-        nav.classList.add('admin');
-      }
-    } catch {
-      archive.classList.add('hidden');
-      nav.classList.remove('admin');
-    }
   }
 
   async function refreshUnreadBadge() {
@@ -527,43 +518,6 @@
     }
   }
 
-  async function loadArchive() {
-    stopChatPolling();
-    currentChat = null;
-    show('archive');
-    const list = document.getElementById('archiveList');
-    const msg = document.getElementById('archiveMsg');
-    list.innerHTML = '';
-    msg.textContent = 'در حال بارگذاری بایگانی...';
-    try {
-      const out = await ownerRequest('admin_deleted_listings');
-      if (out.is_admin !== true) {
-        document.getElementById('navArchive').classList.add('hidden');
-        document.querySelector('.nav').classList.remove('admin');
-        show('home');
-        return;
-      }
-      const listings = out.listings || [];
-      msg.textContent = listings.length ? '' : 'آگهی حذف‌شده‌ای نیست.';
-      listings.forEach(listing => {
-        const card = document.createElement('div');
-        card.className = 'my-listing';
-        const title = document.createElement('div');
-        title.className = 'my-listing-title';
-        title.textContent = listing.title || 'آگهی حذف‌شده';
-        const meta = document.createElement('div');
-        meta.className = 'my-listing-status';
-        meta.textContent = listing.deleted_at
-          ? new Date(listing.deleted_at).toLocaleString('fa-IR')
-          : '';
-        card.append(title, meta);
-        list.appendChild(card);
-      });
-    } catch (error) {
-      msg.textContent = error.message;
-    }
-  }
-
   async function loadMyListings() {
     stopChatPolling();
     currentChat = null;
@@ -638,7 +592,6 @@
   document.getElementById('navHome').onclick = () => { stopChatPolling(); show('home'); loadListings(); };
   document.getElementById('navChats').onclick = loadConversations;
   document.getElementById('navMyListings').onclick = loadMyListings;
-  document.getElementById('navArchive').onclick = loadArchive;
   document.getElementById('navAdd').onclick = () => { stopChatPolling(); show('add'); };
 
   document.querySelectorAll('#fTypes div').forEach(el => {
@@ -776,7 +729,6 @@
   loadCats();
   loadListings();
   refreshUnreadBadge();
-  refreshAdminNavigation();
   setInterval(refreshUnreadBadge, 15000);
   const launchParams = new URLSearchParams(window.location.search);
   const launchListingId = launchParams.get('listing_id');
