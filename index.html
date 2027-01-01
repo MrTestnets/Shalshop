@@ -916,6 +916,10 @@
       const send = body.querySelector('#supportSend');
       const close = body.querySelector('#supportClose');
       nameInput.value = localStorage.getItem('shalshop_support_name') || '';
+      topicInput.value = localStorage.getItem('shalshop_support_topic') || '';
+      if (nameInput.value) {
+        nameInput.readOnly = true;
+      }
 
       async function loadSupportMessages() {
         try {
@@ -959,6 +963,9 @@
         if (!topic) { alert('موضوع گفتگو الزامی است.'); topicInput.focus(); return; }
         if (!text) return;
         localStorage.setItem('shalshop_support_name', name);
+        localStorage.setItem('shalshop_support_topic', topic);
+        nameInput.readOnly = true;
+        topicInput.readOnly = true;
         send.disabled = true;
         try {
           const response = await fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
@@ -979,6 +986,14 @@
 
       close.onclick = () => {
         if (!window.confirm('گفتگو بسته شود؟')) return;
+        localStorage.removeItem('shalshop_support_topic');
+        topicInput.value = '';
+        topicInput.readOnly = false;
+        fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+          body: JSON.stringify({ action: 'close_support', telegram_id: tg?.initDataUnsafe?.user?.id }),
+        }).catch(() => {});
         closeAccountSheet();
       };
 
