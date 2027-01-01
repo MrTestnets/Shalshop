@@ -867,7 +867,7 @@
         const text = document.getElementById('supportText').value.trim();
         if (text.length < 3) { alert('متن پشتیبانی را وارد کنید.'); return; }
         try {
-          const response = await fetch(SUPABASE_URL + '/functions/v1/admin-bot-threads', {
+          const response = await fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
             body: JSON.stringify({
@@ -898,7 +898,7 @@
           return;
         }
         try {
-          const response = await fetch(SUPABASE_URL + '/functions/v1/admin-bot-threads', {
+          const response = await fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
             body: JSON.stringify({
