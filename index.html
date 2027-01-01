@@ -82,6 +82,13 @@
   .account-listing { display:flex; align-items:center; gap:10px; border:1px solid #35373e; border-radius:12px; background:var(--card); padding:8px; margin:8px 0; cursor:pointer; }
   .account-listing img { width:58px; height:58px; border-radius:9px; object-fit:cover; }
   .account-listing-title { font-size:13px; line-height:1.5; }
+  .account-overlay { position:fixed; z-index:55; inset:0; background:rgba(10,10,12,.72); display:flex; align-items:flex-end; opacity:0; pointer-events:none; transition:opacity .18s ease; }
+  .account-overlay.open { opacity:1; pointer-events:auto; }
+  .account-sheet { width:100%; min-height:55vh; max-height:88vh; background:var(--card); border-radius:22px 22px 0 0; padding:10px 16px calc(22px + env(safe-area-inset-bottom)); box-shadow:0 -16px 40px rgba(0,0,0,.32); overflow-y:auto; transform:translateY(20px); transition:transform .18s ease; }
+  .account-overlay.open .account-sheet { transform:translateY(0); }
+  .account-sheet-head { display:flex; align-items:center; justify-content:space-between; min-height:42px; margin-bottom:8px; }
+  .account-sheet-head h2 { margin:0; font-size:18px; }
+  .account-sheet-close { width:38px; height:38px; border:0; border-radius:12px; background:#303238; color:var(--text); font:inherit; cursor:pointer; }
   .archive-card { background:var(--card); border:1px solid #35373e; border-radius:14px; padding:10px; margin:10px 0; display:grid; grid-template-columns:82px minmax(0,1fr); grid-template-rows:auto 38px; column-gap:10px; direction:rtl; }
   .archive-images { grid-column:1; grid-row:1 / span 2; width:82px; height:82px; display:flex; gap:4px; overflow-x:auto; align-self:start; }
   .archive-card img { width:82px; height:82px; flex:none; object-fit:cover; border-radius:10px; }
@@ -182,6 +189,16 @@
     </button>
   </div>
   <div id="accountSection" class="account-section"></div>
+</div>
+
+<div id="accountOverlay" class="account-overlay" aria-hidden="true">
+  <div class="account-sheet" role="dialog" aria-modal="true">
+    <div class="account-sheet-head">
+      <h2 id="accountSheetTitle"></h2>
+      <button id="accountSheetClose" class="account-sheet-close" type="button" aria-label="بستن">×</button>
+    </div>
+    <div id="accountSheetBody"></div>
+  </div>
 </div>
 
 <div id="archiveView" class="hidden">
@@ -858,106 +875,113 @@
     document.getElementById('archiveModal').classList.remove('hidden');
   }
 
-  async function loadAccountSection(section) {
-    const box = document.getElementById('accountSection');
-    box.innerHTML = '';
+  function openAccountSheet(title, bodyHtml, setup) {
+    document.getElementById('accountSheetTitle').textContent = title;
+    const body = document.getElementById('accountSheetBody');
+    body.innerHTML = bodyHtml || '';
+    const overlay = document.getElementById('accountOverlay');
+    overlay.classList.add('open');
+    overlay.setAttribute('aria-hidden', 'false');
+    if (setup) setup(body);
+  }
+
+  function closeAccountSheet() {
+    const overlay = document.getElementById('accountOverlay');
+    overlay.classList.remove('open');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+
+  document.getElementById('accountSheetClose').onclick = closeAccountSheet;
+  document.getElementById('accountOverlay').addEventListener('click', event => {
+    if (event.target === event.currentTarget) closeAccountSheet();
+  });
+
+  async function openAccountSection(title, section) {
     if (section === 'support') {
-      box.innerHTML = '<textarea id="supportText" class="field" maxlength="500" placeholder="پیام یا درخواست پشتیبانی..."></textarea><button id="supportSubmit" class="btn" type="button">ارسال به پشتیبانی</button><div id="supportHistory"></div>';
-      const history = document.getElementById('supportHistory');
-      const loadSupportHistory = async () => {
-        try {
-          const response = await fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
-            body: JSON.stringify({
-              action: 'support_history',
-              telegram_id: tg?.initDataUnsafe?.user?.id,
-            }),
-          });
-          const out = await response.json();
-          if (!response.ok || out.error) throw new Error(out.error || 'تاریخچه پشتیبانی خوانده نشد.');
-          history.innerHTML = '';
-          if (!out.messages?.length) {
-            history.innerHTML = '<div class="empty">هنوز درخواست پشتیبانی ثبت نشده است.</div>';
-            return;
-          }
-          out.messages.forEach(message => {
-            const card = document.createElement('div');
-            card.className = 'account-listing';
-            card.style.display = 'block';
-            card.innerHTML =
-              '<div class="account-listing-title"></div>' +
-              '<div class="my-listing-status"></div>' +
-              '<div class="my-listing-note"></div>';
-            card.querySelector('.account-listing-title').textContent = 'درخواست #' + message.id;
-            card.querySelector('.my-listing-status').textContent =
-              message.is_handled ? 'پاسخ داده شد' : 'در انتظار پاسخ';
-            card.querySelector('.my-listing-note').textContent =
-              'پیام شما: ' + (message.body || '') +
-              (message.admin_reply ? '\\nپاسخ پشتیبانی: ' + message.admin_reply : '');
-            history.appendChild(card);
-          });
-        } catch (error) {
-          history.innerHTML = '<div class="empty">' + error.message + '</div>';
-        }
-      };
-      loadSupportHistory();
-      document.getElementById('supportSubmit').onclick = async () => {
-        const text = document.getElementById('supportText').value.trim();
-        if (text.length < 3) { alert('متن پشتیبانی را وارد کنید.'); return; }
-        try {
-          const response = await fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
-            body: JSON.stringify({
-              action: 'support_message',
-              telegram_id: tg?.initDataUnsafe?.user?.id,
-              text,
-            }),
-          });
-          const out = await response.json();
-          if (!response.ok || out.error) throw new Error(out.error || 'ارسال پشتیبانی ناموفق بود.');
-          document.getElementById('supportText').value = '';
-          await loadSupportHistory();
-        } catch (error) {
-          alert(error.message);
-        }
-      };
-      return;
-    }
-    if (section === 'security') {
-      box.innerHTML = '<div class="account-row"><span class="account-row-title">اطلاعات پرداخت یا رمز عبور را در گفتگو ارسال نکنید. فقط آگهی و شرایط معامله را بررسی کنید.</span></div>';
-      return;
-    }
-    if (section === 'report') {
-      box.innerHTML = '<textarea id="reportText" class="field" maxlength="500" placeholder="شرح تخلف یا آگهی مربوط..."></textarea><button id="reportSubmit" class="btn" type="button">ثبت گزارش</button>';
-      document.getElementById('reportSubmit').onclick = async () => {
-        const text = document.getElementById('reportText').value.trim();
-        if (text.length < 3) {
-          alert('شرح تخلف را وارد کنید.');
-          return;
-        }
-        try {
-          const response = await fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
-            body: JSON.stringify({
-              action: 'violation_report',
-              telegram_id: tg?.initDataUnsafe?.user?.id,
-              listing_id: null,
-              text,
-            }),
-          });
-          const out = await response.json();
-          if (!response.ok || out.error) throw new Error(out.error || 'ثبت گزارش ناموفق بود.');
-          document.getElementById('accountSection').innerHTML = '<div class="msg">گزارش ثبت شد. برای پیگیری از پشتیبانی استفاده کنید.</div>';
-        } catch (error) {
-          alert(error.message);
-        }
-      };
+      openAccountSheet(title, '<textarea id="supportText" class="field" maxlength="500" placeholder="پیام یا درخواست پشتیبانی..."></textarea><button id="supportSubmit" class="btn" type="button">ارسال به پشتیبانی</button><div id="supportHistory"></div>', async body => {
+        const submit = body.querySelector('#supportSubmit');
+        submit.onclick = async () => {
+          const text = body.querySelector('#supportText').value.trim();
+          if (text.length < 3) { alert('متن پشتیبانی را وارد کنید.'); return; }
+          try {
+            const response = await fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+              body: JSON.stringify({ action: 'support_message', telegram_id: tg?.initDataUnsafe?.user?.id, text }),
+            });
+            const out = await response.json();
+            if (!response.ok || out.error) throw new Error(out.error || 'ارسال پشتیبانی ناموفق بود.');
+            body.querySelector('#supportText').value = '';
+            loadSupportHistoryInto(body.querySelector('#supportHistory'));
+          } catch (error) { alert(error.message); }
+        };
+        loadSupportHistoryInto(body.querySelector('#supportHistory'));
+      });
       return;
     }
 
+    if (section === 'security') {
+      openAccountSheet(title, '<div class="account-row"><span class="account-row-title">اطلاعات پرداخت یا رمز عبور را در گفتگو ارسال نکنید. فقط آگهی و شرایط معامله را بررسی کنید.</span></div>');
+      return;
+    }
+
+    if (section === 'report') {
+      openAccountSheet(title, '<textarea id="reportText" class="field" maxlength="500" placeholder="شرح تخلف یا آگهی مربوط..."></textarea><button id="reportSubmit" class="btn" type="button">ثبت گزارش</button>', body => {
+        body.querySelector('#reportSubmit').onclick = async () => {
+          const text = body.querySelector('#reportText').value.trim();
+          if (text.length < 3) { alert('شرح تخلف را وارد کنید.'); return; }
+          try {
+            const response = await fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+              body: JSON.stringify({ action: 'violation_report', telegram_id: tg?.initDataUnsafe?.user?.id, listing_id: null, text }),
+            });
+            const out = await response.json();
+            if (!response.ok || out.error) throw new Error(out.error || 'ثبت گزارش ناموفق بود.');
+            body.innerHTML = '<div class="msg">گزارش ثبت شد.</div>';
+          } catch (error) { alert(error.message); }
+        };
+      });
+      return;
+    }
+
+    openAccountSheet(title, '<div id="accountListBody"></div>', async body => {
+      await loadAccountListInto(section, body.querySelector('#accountListBody'));
+    });
+  }
+
+  async function loadSupportHistoryInto(history) {
+    if (!history) return;
+    try {
+      const response = await fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+        body: JSON.stringify({ action: 'support_history', telegram_id: tg?.initDataUnsafe?.user?.id }),
+      });
+      const out = await response.json();
+      if (!response.ok || out.error) throw new Error(out.error || 'تاریخچه خوانده نشد.');
+      history.innerHTML = '';
+      if (!out.messages?.length) {
+        history.innerHTML = '<div class="empty">هنوز درخواست پشتیبانی ثبت نشده است.</div>';
+        return;
+      }
+      out.messages.forEach(message => {
+        const card = document.createElement('div');
+        card.className = 'account-listing';
+        card.style.display = 'block';
+        card.innerHTML = '<div class="account-listing-title"></div><div class="my-listing-status"></div><div class="my-listing-note"></div>';
+        card.querySelector('.account-listing-title').textContent = 'درخواست #' + message.id;
+        card.querySelector('.my-listing-status').textContent = message.is_handled ? 'پاسخ داده شد' : 'در انتظار پاسخ';
+        card.querySelector('.my-listing-note').textContent = 'پیام شما: ' + (message.body || '') + (message.admin_reply ? '\\nپاسخ پشتیبانی: ' + message.admin_reply : '');
+        history.appendChild(card);
+      });
+    } catch (error) {
+      history.innerHTML = '<div class="empty">' + error.message + '</div>';
+    }
+  }
+
+  async function loadAccountListInto(section, box) {
+    box.innerHTML = '';
     let records = [];
     try {
       records = section === 'pinned'
@@ -1174,11 +1198,11 @@
   document.getElementById('navAccount').onclick = loadAccount;
   document.getElementById('navAdd').onclick = () => { stopChatPolling(); show('add'); };
 
-  document.getElementById('accountPinned').onclick = () => loadAccountSection('pinned');
-  document.getElementById('accountRecent').onclick = () => loadAccountSection('recent');
-  document.getElementById('accountSupport').onclick = () => loadAccountSection('support');
-  document.getElementById('accountSecurity').onclick = () => loadAccountSection('security');
-  document.getElementById('accountReport').onclick = () => loadAccountSection('report');
+  document.getElementById('accountPinned').onclick = () => openAccountSection('آگهی‌های پین‌شده', 'pinned');
+  document.getElementById('accountRecent').onclick = () => openAccountSection('بازدیدهای اخیر', 'recent');
+  document.getElementById('accountSupport').onclick = () => openAccountSection('پشتیبانی', 'support');
+  document.getElementById('accountSecurity').onclick = () => openAccountSection('شفافیت و نکات امنیتی', 'security');
+  document.getElementById('accountReport').onclick = () => openAccountSection('گزارش تخلف', 'report');
 
   function applyTheme(theme) {
     document.body.classList.toggle('light', theme === 'light');
