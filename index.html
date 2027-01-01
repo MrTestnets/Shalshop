@@ -31,6 +31,8 @@
   .empty { color:var(--muted); text-align:center; padding:30px 0; }
   .nav { position:fixed; z-index:20; bottom:0; left:0; right:0; min-height:74px; background:rgba(35,37,43,.97); border-top:1px solid #303238; display:grid; grid-template-columns:repeat(4,1fr); align-items:center; padding:7px 8px 8px; font-size:11px; color:var(--muted); box-shadow:0 -8px 24px rgba(0,0,0,.22); backdrop-filter:blur(12px); }
   .nav.admin { grid-template-columns:repeat(5,1fr); }
+  .nav.account { grid-template-columns:repeat(5,1fr); }
+  .nav.admin.account { grid-template-columns:repeat(6,1fr); }
   .nav > .nav-item { min-height:58px; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; position:relative; }
   .nav > .nav-item.active { color:var(--gold); }
   .nav-icon { width:24px; height:24px; display:grid; place-items:center; }
@@ -67,6 +69,19 @@
   .my-listing-status { color:var(--gold); font-size:13px; margin-bottom:4px; }
   .my-listing-updated { color:var(--muted); font-size:11px; line-height:1.5; }
   .my-listing-note { color:#f2a7a7; font-size:13px; line-height:1.8; margin-bottom:8px; white-space:pre-wrap; }
+  body.light { --bg:#f3f3f0; --card:#ffffff; --text:#24262b; --muted:#747880; }
+  .account-menu { display:flex; flex-direction:column; gap:8px; }
+  .account-row { width:100%; min-height:58px; border:1px solid #35373e; border-radius:14px; background:var(--card); color:var(--text); display:flex; align-items:center; gap:12px; padding:10px 12px; text-align:right; font:inherit; cursor:pointer; }
+  .account-row-icon { width:34px; height:34px; border-radius:10px; background:#303238; color:var(--gold); display:grid; place-items:center; flex:none; }
+  .account-row-icon svg { width:18px; height:18px; }
+  .account-row-title { flex:1; font-size:14px; }
+  .theme-toggle { display:flex; gap:6px; }
+  .theme-toggle button { min-width:62px; min-height:34px; border:1px solid #45484f; border-radius:10px; background:#303238; color:var(--text); font:inherit; }
+  .theme-toggle button.active { border-color:var(--gold); color:var(--gold); }
+  .account-section { margin-top:12px; }
+  .account-listing { display:flex; align-items:center; gap:10px; border:1px solid #35373e; border-radius:12px; background:var(--card); padding:8px; margin:8px 0; cursor:pointer; }
+  .account-listing img { width:58px; height:58px; border-radius:9px; object-fit:cover; }
+  .account-listing-title { font-size:13px; line-height:1.5; }
   .archive-card { background:var(--card); border:1px solid #35373e; border-radius:14px; padding:10px; margin:10px 0; display:grid; grid-template-columns:82px minmax(0,1fr); grid-template-rows:auto 38px; column-gap:10px; direction:rtl; }
   .archive-images { grid-column:1; grid-row:1 / span 2; width:82px; height:82px; display:flex; gap:4px; overflow-x:auto; align-self:start; }
   .archive-card img { width:82px; height:82px; flex:none; object-fit:cover; border-radius:10px; }
@@ -117,6 +132,7 @@
   <h1 id="dTitle"></h1>
   <div id="dPrice" class="detail-price"></div>
   <div id="dDesc" class="detail-desc" dir="auto"></div>
+  <button id="dPin" class="btn" type="button">پین کردن آگهی</button>
   <button id="chatBtn" class="btn">گفتگو با فروشنده</button>
   <div id="dMsg" class="msg"></div>
 </div>
@@ -133,6 +149,39 @@
   <div class="sub">وضعیت آگهی‌ها و موارد نیازمند اصلاح</div>
   <div id="myListingsList"></div>
   <div id="myListingsMsg" class="msg"></div>
+</div>
+
+<div id="accountView" class="hidden">
+  <h1>حساب من</h1>
+  <div class="sub">پین‌شده‌ها، بازدیدها و تنظیمات حساب</div>
+  <div class="account-menu">
+    <button id="accountPinned" class="account-row" type="button">
+      <span class="account-row-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l3 6 6 .9-4.4 4.3 1 6.1-5.6-3-5.6 3 1-6.1L3 9.9l6-.9 3-6z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
+      <span class="account-row-title">آگهی‌های پین‌شده</span>
+    </button>
+    <button id="accountRecent" class="account-row" type="button">
+      <span class="account-row-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+      <span class="account-row-title">بازدیدهای اخیر</span>
+    </button>
+    <button id="accountSupport" class="account-row" type="button">
+      <span class="account-row-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M9.5 9a2.5 2.5 0 115 0c0 2-2.5 2-2.5 4M12 17h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+      <span class="account-row-title">پشتیبانی</span>
+    </button>
+    <div class="account-row">
+      <span class="account-row-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+      <span class="account-row-title">پس‌زمینه</span>
+      <span class="theme-toggle"><button id="themeDark" type="button">تیره</button><button id="themeLight" type="button">روشن</button></span>
+    </div>
+    <button id="accountSecurity" class="account-row" type="button">
+      <span class="account-row-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.4 8-8 9-4.6-1-8-4-8-9V7l8-4z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12l2 2 4-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+      <span class="account-row-title">شفافیت و نکات امنیتی</span>
+    </button>
+    <button id="accountReport" class="account-row" type="button">
+      <span class="account-row-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 21V4h10l1 3 3 2-3 2-1 3H5" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
+      <span class="account-row-title">گزارش تخلف</span>
+    </button>
+  </div>
+  <div id="accountSection" class="account-section"></div>
 </div>
 
 <div id="archiveView" class="hidden">
@@ -229,6 +278,10 @@
     <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c.5-4 3-6 7-6s6.5 2 7 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
     <span>آگهی‌های من</span>
   </span>
+  <span id="navAccount" class="nav-item">
+    <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 20c.8-4.2 3.5-6.5 7.5-6.5s6.7 2.3 7.5 6.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+    <span>حساب من</span>
+  </span>
 </div>
 
 <script>
@@ -263,6 +316,7 @@
   }
 
   createAdminArchiveIcon();
+  document.querySelector('.nav')?.classList.add('account');
 
   let activeCat = null;
   let priceType = 'fixed';
@@ -320,7 +374,7 @@
   }
 
   function show(view) {
-    for (const name of ['home', 'detail', 'chats', 'chat', 'myListings', 'editListing', 'add', 'archive']) {
+    for (const name of ['home', 'detail', 'chats', 'chat', 'myListings', 'editListing', 'add', 'account', 'archive']) {
       document.getElementById(name + 'View').classList.toggle('hidden', view !== name);
     }
     document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
@@ -328,6 +382,7 @@
     if (view === 'chats' || view === 'chat') document.getElementById('navChats').classList.add('active');
     if (view === 'add') document.getElementById('navAdd').classList.add('active');
     if (view === 'myListings' || view === 'editListing') document.getElementById('navMyListings').classList.add('active');
+    if (view === 'account') document.getElementById('navAccount').classList.add('active');
     if (view === 'archive') document.getElementById('navArchive')?.classList.add('active');
   }
 
@@ -439,6 +494,35 @@
     });
   }
 
+  function recordRecentListing(listing) {
+    let recent = [];
+    try { recent = JSON.parse(localStorage.getItem('shalshop_recent') || '[]'); } catch {}
+    recent = recent.filter(item => String(item.id) !== String(listing.id));
+    recent.unshift({
+      id: listing.id,
+      title: listing.title,
+      image: (listing.listing_images || []).sort((a,b) => a.sort_order - b.sort_order)[0]?.image_url || null,
+      viewed_at: new Date().toISOString(),
+    });
+    localStorage.setItem('shalshop_recent', JSON.stringify(recent.slice(0, 20)));
+  }
+
+  function updateDetailPinButton(listingId) {
+    const button = document.getElementById('dPin');
+    let pins = [];
+    try { pins = JSON.parse(localStorage.getItem('shalshop_pinned') || '[]'); } catch {}
+    const pinned = pins.includes(String(listingId));
+    button.textContent = pinned ? 'حذف از پین‌شده‌ها' : 'پین کردن آگهی';
+    button.onclick = () => {
+      let current = [];
+      try { current = JSON.parse(localStorage.getItem('shalshop_pinned') || '[]'); } catch {}
+      const id = String(listingId);
+      current = current.includes(id) ? current.filter(item => item !== id) : [...current, id];
+      localStorage.setItem('shalshop_pinned', JSON.stringify(current));
+      updateDetailPinButton(listingId);
+    };
+  }
+
   async function openDetail(id) {
     const { data, error } = await db.from('listings')
       .select('id,title,description,price,price_type,category_id,listing_images(image_url,sort_order)')
@@ -453,6 +537,8 @@
     document.getElementById('dDesc').textContent = data.description || '';
     document.getElementById('dMsg').textContent = '';
     document.getElementById('chatBtn').onclick = () => openChat(data.id, null, data.title);
+    recordRecentListing(data);
+    updateDetailPinButton(data.id);
     show('detail');
   }
 
@@ -772,6 +858,74 @@
     document.getElementById('archiveModal').classList.remove('hidden');
   }
 
+  async function loadAccountSection(section) {
+    const box = document.getElementById('accountSection');
+    box.innerHTML = '';
+    if (section === 'support') {
+      box.innerHTML = '<div class="account-row"><span class="account-row-title">برای پشتیبانی، از طریق بخش گفتگوها با مدیریت در ارتباط باشید.</span></div>';
+      return;
+    }
+    if (section === 'security') {
+      box.innerHTML = '<div class="account-row"><span class="account-row-title">اطلاعات پرداخت یا رمز عبور را در گفتگو ارسال نکنید. فقط آگهی و شرایط معامله را بررسی کنید.</span></div>';
+      return;
+    }
+    if (section === 'report') {
+      box.innerHTML = '<textarea id="reportText" class="field" maxlength="500" placeholder="شرح تخلف یا آگهی مربوط..."></textarea><button id="reportSubmit" class="btn" type="button">ثبت گزارش</button>';
+      document.getElementById('reportSubmit').onclick = () => {
+        const text = document.getElementById('reportText').value.trim();
+        if (text.length < 3) {
+          alert('شرح تخلف را وارد کنید.');
+          return;
+        }
+        document.getElementById('accountSection').innerHTML = '<div class="msg">گزارش ثبت شد. برای پیگیری از پشتیبانی استفاده کنید.</div>';
+      };
+      return;
+    }
+
+    let records = [];
+    try {
+      records = section === 'pinned'
+        ? JSON.parse(localStorage.getItem('shalshop_pinned') || '[]').map(id => ({ id }))
+        : JSON.parse(localStorage.getItem('shalshop_recent') || '[]');
+    } catch {}
+    if (!records.length) {
+      box.innerHTML = '<div class="empty">هنوز موردی ثبت نشده است.</div>';
+      return;
+    }
+
+    const ids = section === 'pinned' ? records.map(item => String(item.id)) : records.map(item => String(item.id));
+    const { data } = await db
+      .from('listings')
+      .select('id,title,category_id,listing_images(image_url,sort_order)')
+      .in('id', ids)
+      .eq('status', 'active');
+    const byId = new Map((data || []).map(item => [String(item.id), item]));
+
+    records.forEach(record => {
+      const listing = byId.get(String(record.id));
+      if (!listing) return;
+      const card = document.createElement('div');
+      card.className = 'account-listing';
+      const img = document.createElement('img');
+      const image = (listing.listing_images || []).sort((a,b) => a.sort_order - b.sort_order)[0];
+      img.src = image?.image_url || categoryFallback(listing.category_id);
+      const title = document.createElement('div');
+      title.className = 'account-listing-title';
+      title.textContent = section === 'recent' && record.viewed_at
+        ? listing.title + ' — ' + new Date(record.viewed_at).toLocaleString('fa-IR')
+        : listing.title;
+      card.append(img, title);
+      card.onclick = () => openDetail(listing.id);
+      box.appendChild(card);
+    });
+  }
+
+  async function loadAccount() {
+    stopChatPolling();
+    currentChat = null;
+    show('account');
+  }
+
   async function loadMyListings() {
     stopChatPolling();
     currentChat = null;
@@ -941,7 +1095,25 @@
   document.getElementById('navHome').onclick = () => { stopChatPolling(); show('home'); loadListings(); };
   document.getElementById('navChats').onclick = loadConversations;
   document.getElementById('navMyListings').onclick = loadMyListings;
+  document.getElementById('navAccount').onclick = loadAccount;
   document.getElementById('navAdd').onclick = () => { stopChatPolling(); show('add'); };
+
+  document.getElementById('accountPinned').onclick = () => loadAccountSection('pinned');
+  document.getElementById('accountRecent').onclick = () => loadAccountSection('recent');
+  document.getElementById('accountSupport').onclick = () => loadAccountSection('support');
+  document.getElementById('accountSecurity').onclick = () => loadAccountSection('security');
+  document.getElementById('accountReport').onclick = () => loadAccountSection('report');
+
+  function applyTheme(theme) {
+    document.body.classList.toggle('light', theme === 'light');
+    document.getElementById('themeDark').classList.toggle('active', theme !== 'light');
+    document.getElementById('themeLight').classList.toggle('active', theme === 'light');
+    localStorage.setItem('shalshop_theme', theme);
+  }
+
+  document.getElementById('themeDark').onclick = () => applyTheme('dark');
+  document.getElementById('themeLight').onclick = () => applyTheme('light');
+  applyTheme(localStorage.getItem('shalshop_theme') || 'dark');
 
   document.querySelectorAll('#fTypes div').forEach(el => {
     el.onclick = () => {
