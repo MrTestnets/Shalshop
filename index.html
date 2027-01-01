@@ -53,6 +53,9 @@
   .pick { display:block; text-align:center; padding:14px; border-radius:14px; border:1px dashed var(--gold); color:var(--gold); font-size:14px; margin-bottom:10px; }
   .thumbs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
   .thumbs img { width:64px; height:64px; object-fit:cover; border-radius:10px; }
+  .edit-thumb { position:relative; width:64px; height:64px; }
+  .edit-thumb img { width:64px; height:64px; object-fit:cover; border-radius:10px; }
+  .edit-thumb button { position:absolute; top:-5px; right:-5px; width:20px; height:20px; border:0; border-radius:50%; background:#eb5757; color:#fff; font-size:12px; line-height:20px; padding:0; }
   .conversation { display:block; width:100%; padding:14px; margin:10px 0; border:1px solid #35373e; border-radius:14px; background:var(--card); color:var(--text); text-align:right; font:inherit; }
   .conversation-title { color:var(--gold); font-size:15px; margin-bottom:6px; }
   .conversation-unread { display:inline-flex; min-width:18px; height:18px; align-items:center; justify-content:center; margin-right:6px; padding:0 5px; border-radius:10px; background:#eb5757; color:#fff; font-size:11px; vertical-align:middle; }
@@ -62,6 +65,7 @@
   .my-listing-content { grid-column:2; grid-row:1; min-width:0; }
   .my-listing-title { font-size:15px; margin-bottom:4px; line-height:1.4; }
   .my-listing-status { color:var(--gold); font-size:13px; margin-bottom:4px; }
+  .my-listing-updated { color:var(--muted); font-size:11px; line-height:1.5; }
   .my-listing-note { color:#f2a7a7; font-size:13px; line-height:1.8; margin-bottom:8px; white-space:pre-wrap; }
   .archive-card { background:var(--card); border:1px solid #35373e; border-radius:14px; padding:10px; margin:10px 0; display:grid; grid-template-columns:82px minmax(0,1fr); grid-template-rows:auto 38px; column-gap:10px; direction:rtl; }
   .archive-images { grid-column:1; grid-row:1 / span 2; width:82px; height:82px; display:flex; gap:4px; overflow-x:auto; align-self:start; }
@@ -163,6 +167,11 @@
   <input id="editPrice" class="field" type="number" inputmode="numeric" placeholder="قیمت به تومان">
   <label>توضیحات (۱۰ تا ۵۰۰ نویسه)</label>
   <textarea id="editDescription" class="field" maxlength="500" placeholder="توضیحات آگهی..."></textarea>
+  <label>تصاویر آگهی (حداقل یک، حداکثر پنج عکس)</label>
+  <label class="pick" for="editFiles">تغییر عکس‌ها</label>
+  <input id="editFiles" type="file" accept="image/*" multiple class="hidden">
+  <div id="editThumbs" class="thumbs"></div>
+  <div id="editLastUpdated" class="my-listing-status"></div>
   <button id="editSubmit" class="btn">ارسال دوباره برای تأیید</button>
   <div id="editMsg" class="msg"></div>
 </div>
@@ -227,6 +236,7 @@
   const SUPABASE_KEY = "sb_publishable_qDJilQfGqTaVCRRgcaUo5Q_6ShkMFjl";
   const CREATE_FUNCTION = "clever-api";
   const CHAT_FUNCTION = "chat-api";
+  const EDIT_FUNCTION = "listing-edit-api";
   const ADMIN_ID = 1061011019;
 
   const tg = window.Telegram?.WebApp;
@@ -263,6 +273,7 @@
   let chatPollTimer = null;
   let chatRequestBusy = false;
   let unreadRefreshBusy = false;
+  let editPickedImages = [];
 
   function priceText(l) {
     if (l.price_type === 'free') return 'رایگان';
@@ -771,6 +782,25 @@
       const out = await ownerRequest('my_listings');
       const listings = out.listings || [];
       msg.textContent = listings.length ? '' : 'هنوز آگهی‌ای ثبت نکرده‌ای.';
+      if (listings.length) {
+        const listingIds = listings.map(listing => listing.id);
+        const { data: editLogs } = await db
+          .from('listing_audit_log')
+          .select('listing_id,created_at')
+          .in('listing_id', listingIds)
+          .eq('action', 'owner_edited')
+          .order('created_at', { ascending: false });
+        const latestEditByListing = new Map();
+        (editLogs || []).forEach(log => {
+          const key = String(log.listing_id);
+          if (!latestEditByListing.has(key)) latestEditByListing.set(key, log.created_at);
+        });
+        listings.forEach(listing => {
+          if (!listing.updated_at) {
+            listing.updated_at = latestEditByListing.get(String(listing.id)) || null;
+          }
+        });
+      }
       await Promise.all(listings.map(async listing => {
         const { data } = await db
           .from('listing_images')
@@ -797,6 +827,12 @@
         status.className = 'my-listing-status';
         status.textContent = listingStatusText(listing.status);
         content.append(title, status);
+        if (listing.updated_at) {
+          const updated = document.createElement('div');
+          updated.className = 'my-listing-updated';
+          updated.textContent = 'آخرین ویرایش: ' + new Date(listing.updated_at).toLocaleString('fa-IR');
+          content.appendChild(updated);
+        }
         if (listing.status === 'needs_revision' && listing.review_note) {
           const note = document.createElement('div');
           note.className = 'my-listing-note';
@@ -857,6 +893,30 @@
     document.getElementById('editPrice').classList.toggle('hidden', editPriceType !== 'fixed');
     document.getElementById('editMsg').textContent = '';
     document.getElementById('editMsg').style.color = '';
+    editPickedImages = [];
+    document.getElementById('editFiles').value = '';
+    const thumbs = document.getElementById('editThumbs');
+    thumbs.innerHTML = '';
+    db.from('listing_images')
+      .select('image_url,sort_order')
+      .eq('listing_id', listing.id)
+      .order('sort_order', { ascending: true })
+      .then(({ data }) => {
+        (data || []).forEach(image => {
+          const thumb = document.createElement('div');
+          thumb.className = 'edit-thumb';
+          const img = document.createElement('img');
+          img.src = image.image_url;
+          thumb.appendChild(img);
+          thumbs.appendChild(thumb);
+        });
+      });
+    const lastUpdated = listing.updated_at
+      ? new Date(listing.updated_at)
+      : listing.created_at ? new Date(listing.created_at) : null;
+    document.getElementById('editLastUpdated').textContent = lastUpdated
+      ? 'آخرین ویرایش: ' + lastUpdated.toLocaleString('fa-IR')
+      : '';
     show('editListing');
   }
 
@@ -897,6 +957,27 @@
     };
   });
 
+  document.getElementById('editFiles').addEventListener('change', async (event) => {
+    const files = Array.from(event.target.files).slice(0, 5);
+    editPickedImages = [];
+    const thumbs = document.getElementById('editThumbs');
+    thumbs.innerHTML = '';
+    for (const file of files) {
+      try {
+        const data = await shrinkImage(file);
+        editPickedImages.push(data);
+        const thumb = document.createElement('div');
+        thumb.className = 'edit-thumb';
+        const img = document.createElement('img');
+        img.src = data;
+        thumb.appendChild(img);
+        thumbs.appendChild(thumb);
+      } catch (error) {
+        console.error('Edit image could not be prepared:', error);
+      }
+    }
+  });
+
   document.getElementById('editSubmit').onclick = async () => {
     const button = document.getElementById('editSubmit');
     const msg = document.getElementById('editMsg');
@@ -905,14 +986,23 @@
     msg.style.color = '';
     msg.textContent = 'در حال ذخیره و ارسال برای بررسی...';
     try {
-      await ownerRequest('update_my_listing', {
-        listing_id: editingListing.id,
-        title: document.getElementById('editTitle').value,
-        description: document.getElementById('editDescription').value,
-        category_id: document.getElementById('editCat').value,
-        price_type: editPriceType,
-        price: document.getElementById('editPrice').value,
+      if (!tg?.initData) throw new Error('برای ویرایش آگهی، برنامه را از داخل تلگرام باز کن.');
+      const res = await fetch(SUPABASE_URL + '/functions/v1/' + EDIT_FUNCTION, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+        body: JSON.stringify({
+          initData: tg.initData,
+          listing_id: editingListing.id,
+          title: document.getElementById('editTitle').value,
+          description: document.getElementById('editDescription').value,
+          category_id: document.getElementById('editCat').value,
+          price_type: editPriceType,
+          price: document.getElementById('editPrice').value,
+          images: editPickedImages,
+        }),
       });
+      const out = await res.json();
+      if (!res.ok || out.error) throw new Error(out.error || 'ویرایش آگهی انجام نشد.');
       msg.style.color = '#6fcf97';
       msg.textContent = 'آگهی برای بررسی دوباره فرستاده شد.';
       editingListing = null;
