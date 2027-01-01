@@ -862,7 +862,46 @@
     const box = document.getElementById('accountSection');
     box.innerHTML = '';
     if (section === 'support') {
-      box.innerHTML = '<textarea id="supportText" class="field" maxlength="500" placeholder="پیام یا درخواست پشتیبانی..."></textarea><button id="supportSubmit" class="btn" type="button">ارسال به پشتیبانی</button>';
+      box.innerHTML = '<textarea id="supportText" class="field" maxlength="500" placeholder="پیام یا درخواست پشتیبانی..."></textarea><button id="supportSubmit" class="btn" type="button">ارسال به پشتیبانی</button><div id="supportHistory"></div>';
+      const history = document.getElementById('supportHistory');
+      const loadSupportHistory = async () => {
+        try {
+          const response = await fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+            body: JSON.stringify({
+              action: 'support_history',
+              telegram_id: tg?.initDataUnsafe?.user?.id,
+            }),
+          });
+          const out = await response.json();
+          if (!response.ok || out.error) throw new Error(out.error || 'تاریخچه پشتیبانی خوانده نشد.');
+          history.innerHTML = '';
+          if (!out.messages?.length) {
+            history.innerHTML = '<div class="empty">هنوز درخواست پشتیبانی ثبت نشده است.</div>';
+            return;
+          }
+          out.messages.forEach(message => {
+            const card = document.createElement('div');
+            card.className = 'account-listing';
+            card.style.display = 'block';
+            card.innerHTML =
+              '<div class="account-listing-title"></div>' +
+              '<div class="my-listing-status"></div>' +
+              '<div class="my-listing-note"></div>';
+            card.querySelector('.account-listing-title').textContent = 'درخواست #' + message.id;
+            card.querySelector('.my-listing-status').textContent =
+              message.is_handled ? 'پاسخ داده شد' : 'در انتظار پاسخ';
+            card.querySelector('.my-listing-note').textContent =
+              'پیام شما: ' + (message.body || '') +
+              (message.admin_reply ? '\\nپاسخ پشتیبانی: ' + message.admin_reply : '');
+            history.appendChild(card);
+          });
+        } catch (error) {
+          history.innerHTML = '<div class="empty">' + error.message + '</div>';
+        }
+      };
+      loadSupportHistory();
       document.getElementById('supportSubmit').onclick = async () => {
         const text = document.getElementById('supportText').value.trim();
         if (text.length < 3) { alert('متن پشتیبانی را وارد کنید.'); return; }
@@ -878,7 +917,8 @@
           });
           const out = await response.json();
           if (!response.ok || out.error) throw new Error(out.error || 'ارسال پشتیبانی ناموفق بود.');
-          box.innerHTML = '<div class="msg">پیام پشتیبانی ارسال شد.</div>';
+          document.getElementById('supportText').value = '';
+          await loadSupportHistory();
         } catch (error) {
           alert(error.message);
         }
