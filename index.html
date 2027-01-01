@@ -862,7 +862,27 @@
     const box = document.getElementById('accountSection');
     box.innerHTML = '';
     if (section === 'support') {
-      box.innerHTML = '<div class="account-row"><span class="account-row-title">برای پشتیبانی، از طریق بخش گفتگوها با مدیریت در ارتباط باشید.</span></div>';
+      box.innerHTML = '<textarea id="supportText" class="field" maxlength="500" placeholder="پیام یا درخواست پشتیبانی..."></textarea><button id="supportSubmit" class="btn" type="button">ارسال به پشتیبانی</button>';
+      document.getElementById('supportSubmit').onclick = async () => {
+        const text = document.getElementById('supportText').value.trim();
+        if (text.length < 3) { alert('متن پشتیبانی را وارد کنید.'); return; }
+        try {
+          const response = await fetch(SUPABASE_URL + '/functions/v1/admin-bot-threads', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+            body: JSON.stringify({
+              action: 'support_message',
+              telegram_id: tg?.initDataUnsafe?.user?.id,
+              text,
+            }),
+          });
+          const out = await response.json();
+          if (!response.ok || out.error) throw new Error(out.error || 'ارسال پشتیبانی ناموفق بود.');
+          box.innerHTML = '<div class="msg">پیام پشتیبانی ارسال شد.</div>';
+        } catch (error) {
+          alert(error.message);
+        }
+      };
       return;
     }
     if (section === 'security') {
@@ -871,13 +891,29 @@
     }
     if (section === 'report') {
       box.innerHTML = '<textarea id="reportText" class="field" maxlength="500" placeholder="شرح تخلف یا آگهی مربوط..."></textarea><button id="reportSubmit" class="btn" type="button">ثبت گزارش</button>';
-      document.getElementById('reportSubmit').onclick = () => {
+      document.getElementById('reportSubmit').onclick = async () => {
         const text = document.getElementById('reportText').value.trim();
         if (text.length < 3) {
           alert('شرح تخلف را وارد کنید.');
           return;
         }
-        document.getElementById('accountSection').innerHTML = '<div class="msg">گزارش ثبت شد. برای پیگیری از پشتیبانی استفاده کنید.</div>';
+        try {
+          const response = await fetch(SUPABASE_URL + '/functions/v1/admin-bot-threads', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+            body: JSON.stringify({
+              action: 'violation_report',
+              telegram_id: tg?.initDataUnsafe?.user?.id,
+              listing_id: null,
+              text,
+            }),
+          });
+          const out = await response.json();
+          if (!response.ok || out.error) throw new Error(out.error || 'ثبت گزارش ناموفق بود.');
+          document.getElementById('accountSection').innerHTML = '<div class="msg">گزارش ثبت شد. برای پیگیری از پشتیبانی استفاده کنید.</div>';
+        } catch (error) {
+          alert(error.message);
+        }
       };
       return;
     }
