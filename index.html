@@ -986,23 +986,14 @@
     msg.style.color = '';
     msg.textContent = 'در حال ذخیره و ارسال برای بررسی...';
     try {
-      if (!tg?.initData) throw new Error('برای ویرایش آگهی، برنامه را از داخل تلگرام باز کن.');
-      const res = await fetch(SUPABASE_URL + '/functions/v1/' + EDIT_FUNCTION, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
-        body: JSON.stringify({
-          initData: tg.initData,
-          listing_id: editingListing.id,
-          title: document.getElementById('editTitle').value,
-          description: document.getElementById('editDescription').value,
-          category_id: document.getElementById('editCat').value,
-          price_type: editPriceType,
-          price: document.getElementById('editPrice').value,
-          images: editPickedImages,
-        }),
+      await ownerRequest('update_my_listing', {
+        listing_id: editingListing.id,
+        title: document.getElementById('editTitle').value,
+        description: document.getElementById('editDescription').value,
+        category_id: document.getElementById('editCat').value,
+        price_type: editPriceType,
+        price: document.getElementById('editPrice').value,
       });
-      const out = await res.json();
-      if (!res.ok || out.error) throw new Error(out.error || 'ویرایش آگهی انجام نشد.');
       msg.style.color = '#6fcf97';
       msg.textContent = 'آگهی برای بررسی دوباره فرستاده شد.';
       editingListing = null;
