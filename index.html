@@ -284,31 +284,33 @@
   function categoryIcon(categoryId, categoryName) {
     const name = String(categoryName || '');
     let icon = 'package';
-    if (categoryId === 1 || categoryId === 8 || name.includes('نقلیه') || name.includes('خودرو')) {
-      icon = 'car';
-    } else if (name.includes('خانگی')) {
+    if (name.includes('خانه') || name.includes('آشپزخانه')) {
       icon = 'house';
-    } else if (name.includes('موبایل') || name.includes('لپتاپ')) {
-      icon = name.includes('موبایل') ? 'smartphone' : 'laptop';
+    } else if (name.includes('کشاورزی') || name.includes('دامداری')) {
+      icon = 'sprout';
+    } else if (name.includes('وسایل شخصی')) {
+      icon = 'shopping-bag';
+    } else if (name.includes('خدمات') || name.includes('کسب')) {
+      icon = 'briefcase-business';
     } else if (name.includes('املاک')) {
       icon = 'building-2';
-    } else if (name.includes('ابزار')) {
-      icon = 'wrench';
-    } else if (name.includes('پوشاک')) {
-      icon = 'shirt';
+    } else if (name.includes('الکترونیکی')) {
+      icon = 'laptop';
+    } else if (name.includes('نقلیه') || name.includes('خودرو')) {
+      icon = 'car';
     }
     return '<img src="https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/' + icon + '.svg" alt="" loading="lazy">';
   }
 
   function categoryFallback(categoryId) {
     const shapes = {
-      1: '<path d="M190 350l45-145h330l45 145v85H190v-85z"/><circle cx="275" cy="435" r="55"/><circle cx="525" cy="435" r="55"/><path d="M235 205l38-70h254l38 70"/>',
-      8: '<path d="M190 350l45-145h330l45 145v85H190v-85z"/><circle cx="275" cy="435" r="55"/><circle cx="525" cy="435" r="55"/><path d="M235 205l38-70h254l38 70"/>',
-      2: '<path d="M170 420V260l230-150 230 150v160H170z"/><path d="M300 420V285h200v135M400 110v310"/>',
+      1: '<path d="M170 420V260l230-150 230 150v160H170z"/><path d="M300 420V285h200v135M400 110v310"/>',
+      2: '<path d="M400 450V250M400 250c-80 0-140-60-140-140 80 0 140 60 140 140zm0 70c80 0 140-60 140-140-80 0-140 60-140 140zM180 450h440"/>',
       3: '<rect x="300" y="150" width="200" height="320" rx="28"/><circle cx="400" cy="420" r="18"/><path d="M350 200h100"/>',
-      4: '<path d="M170 430V210l230-120 230 120v220H170z"/><path d="M400 90v340M250 220h300M250 300h300M250 380h300"/>',
-      6: '<path d="M220 420l300-300M310 220l180 180"/><circle cx="470" cy="150" r="70"/><path d="M180 460l90-90"/>',
-      7: '<path d="M300 150l100 70 100-70 150 90-100 150-70-45v215H320V345l-70 45-100-150 150-90z"/>'
+      4: '<rect x="160" y="180" width="480" height="270" rx="20"/><path d="M320 180v-50h160v50M250 450v-180h300v180M400 270v180"/>',
+      5: '<path d="M170 430V210l230-120 230 120v220H170z"/><path d="M400 90v340M250 220h300M250 300h300M250 380h300"/>',
+      6: '<rect x="220" y="150" width="360" height="280" rx="24"/><path d="M300 430h200M400 430v70"/><circle cx="400" cy="290" r="60"/>',
+      7: '<path d="M190 350l45-145h330l45 145v85H190v-85z"/><circle cx="275" cy="435" r="55"/><circle cx="525" cy="435" r="55"/><path d="M235 205l38-70h254l38 70"/>'
     };
     return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
       '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><rect width="800" height="600" fill="#23252b"/><circle cx="400" cy="300" r="180" fill="#d4a85a" opacity=".12"/><g fill="none" stroke="#d4a85a" stroke-width="18">' +
