@@ -1094,13 +1094,23 @@
   };
 
   document.getElementById('q').addEventListener('input', loadListings);
+
+  const launchParams = new URLSearchParams(window.location.search);
+  const launchListingId = launchParams.get('listing_id');
+  const launchBuyerId = launchParams.get('buyer_id');
+  const launchCategoryId =
+    launchParams.get('category_id') ||
+    tg?.initDataUnsafe?.start_param?.match(/^category_(\d+)$/)?.[1] ||
+    null;
+
+  if (/^[1-9]\d*$/.test(launchCategoryId || '')) {
+    activeCat = Number(launchCategoryId);
+  }
+
   loadCats();
   loadListings();
   refreshUnreadBadge();
   setInterval(refreshUnreadBadge, 15000);
-  const launchParams = new URLSearchParams(window.location.search);
-  const launchListingId = launchParams.get('listing_id');
-  const launchBuyerId = launchParams.get('buyer_id');
   if (/^[1-9]\d{0,18}$/.test(launchListingId || '') &&
       (!launchBuyerId || /^[1-9]\d{0,18}$/.test(launchBuyerId))) {
     db.from('listings').select('title').eq('id', launchListingId).eq('status', 'active').maybeSingle()
