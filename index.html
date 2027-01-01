@@ -82,6 +82,9 @@
   .account-listing { display:flex; align-items:center; gap:10px; border:1px solid #35373e; border-radius:12px; background:var(--card); padding:8px; margin:8px 0; cursor:pointer; }
   .account-listing img { width:58px; height:58px; border-radius:9px; object-fit:cover; }
   .account-listing-title { font-size:13px; line-height:1.5; }
+  .admin-ticket-card { position:relative; }
+  .admin-ticket-card.closed { opacity:.52; }
+  .admin-ticket-card.open::before { content:''; position:absolute; top:-3px; right:-3px; width:10px; height:10px; border-radius:50%; background:#eb5757; box-shadow:0 0 0 3px var(--card); }
   .support-chat { height:calc(100vh - 64px); display:flex; flex-direction:column; }
   .support-topic { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
   .support-topic input { flex:1; }
@@ -940,9 +943,13 @@
           return;
         }
         box.innerHTML = '';
-        (data || []).forEach(ticket => {
+        const openTickets = (data || []).filter(ticket => ticket.status !== 'closed');
+        const closedTickets = (data || []).filter(ticket => ticket.status === 'closed');
+        const sortedTickets = [...openTickets, ...closedTickets];
+        box.innerHTML = '';
+        sortedTickets.forEach(ticket => {
           const card = document.createElement('div');
-          card.className = 'account-listing';
+          card.className = 'account-listing admin-ticket-card ' + (ticket.status === 'closed' ? 'closed' : 'open');
           card.style.display = 'block';
           card.innerHTML =
             '<div class="account-listing-title"></div>' +
