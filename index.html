@@ -82,9 +82,20 @@
   .account-listing { display:flex; align-items:center; gap:10px; border:1px solid #35373e; border-radius:12px; background:var(--card); padding:8px; margin:8px 0; cursor:pointer; }
   .account-listing img { width:58px; height:58px; border-radius:9px; object-fit:cover; }
   .account-listing-title { font-size:13px; line-height:1.5; }
+  .support-chat { height:calc(100vh - 64px); display:flex; flex-direction:column; }
+  .support-topic { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+  .support-topic input { flex:1; }
+  .support-topic button { width:auto; margin:0; }
+  .support-messages { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:10px 0; }
+  .support-bubble { max-width:82%; padding:9px 11px; border-radius:14px; background:#303238; line-height:1.7; align-self:flex-start; }
+  .support-bubble.mine { background:#3a3020; align-self:flex-end; }
+  .support-bubble small { display:block; color:var(--muted); font-size:10px; margin-top:4px; }
+  .support-compose { display:flex; gap:8px; align-items:flex-end; }
+  .support-compose textarea { flex:1; margin:0; min-height:46px; max-height:120px; }
+  .support-compose button { width:auto; min-width:72px; margin:0; }
   .account-overlay { position:fixed; z-index:55; inset:0; background:rgba(10,10,12,.72); display:flex; align-items:flex-end; opacity:0; pointer-events:none; transition:opacity .18s ease; }
   .account-overlay.open { opacity:1; pointer-events:auto; }
-  .account-sheet { width:100%; min-height:55vh; max-height:88vh; background:var(--card); border-radius:22px 22px 0 0; padding:10px 16px calc(22px + env(safe-area-inset-bottom)); box-shadow:0 -16px 40px rgba(0,0,0,.32); overflow-y:auto; transform:translateY(20px); transition:transform .18s ease; }
+  .account-sheet { width:100%; height:100vh; max-height:100vh; background:var(--card); border-radius:0; padding:10px 16px calc(12px + env(safe-area-inset-bottom)); box-shadow:none; overflow-y:auto; transform:translateY(20px); transition:transform .18s ease; }
   .account-overlay.open .account-sheet { transform:translateY(0); }
   .account-sheet-head { display:flex; align-items:center; justify-content:space-between; min-height:42px; margin-bottom:8px; }
   .account-sheet-head h2 { margin:0; font-size:18px; }
@@ -896,27 +907,88 @@
     if (event.target === event.currentTarget) closeAccountSheet();
   });
 
+  function openSupportChat(title) {
+    openAccountSheet(title, '<div class="support-chat"><div class="support-topic"><input id="supportName" class="field" maxlength="60" placeholder="نام شما"><input id="supportTopic" class="field" maxlength="100" placeholder="موضوع گفتگو"></div><div class="support-messages" id="supportMessages"></div><div class="support-compose"><textarea id="supportInput" class="field" maxlength="1000" placeholder="پیام خود را بنویسید..."></textarea><button id="supportSend" class="btn" type="button">ارسال</button></div><button id="supportClose" class="btn" type="button">بستن گفتگو</button></div>', body => {
+      const nameInput = body.querySelector('#supportName');
+      const topicInput = body.querySelector('#supportTopic');
+      const messages = body.querySelector('#supportMessages');
+      const input = body.querySelector('#supportInput');
+      const send = body.querySelector('#supportSend');
+      const close = body.querySelector('#supportClose');
+      nameInput.value = localStorage.getItem('shalshop_support_name') || '';
+
+      async function loadSupportMessages() {
+        try {
+          const response = await fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+            body: JSON.stringify({ action: 'support_history', telegram_id: tg?.initDataUnsafe?.user?.id }),
+          });
+          const out = await response.json();
+          if (!response.ok || out.error) throw new Error(out.error || 'پیام‌ها خوانده نشدند.');
+          messages.innerHTML = '';
+          (out.messages || []).forEach(request => {
+            const mine = document.createElement('div');
+            mine.className = 'support-bubble mine';
+            mine.dir = 'auto';
+            mine.innerHTML = '<span></span><small></small>';
+            mine.querySelector('span').textContent = request.body || '';
+            mine.querySelector('small').textContent = new Date(request.created_at).toLocaleString('fa-IR');
+            messages.appendChild(mine);
+            if (request.admin_reply) {
+              const reply = document.createElement('div');
+              reply.className = 'support-bubble';
+              reply.dir = 'auto';
+              reply.innerHTML = '<span></span><small></small>';
+              reply.querySelector('span').textContent = request.admin_reply;
+              reply.querySelector('small').textContent = request.replied_at ? new Date(request.replied_at).toLocaleString('fa-IR') : 'پشتیبانی';
+              messages.appendChild(reply);
+            }
+          });
+          messages.scrollTop = messages.scrollHeight;
+        } catch (error) {
+          messages.innerHTML = '<div class="empty">' + error.message + '</div>';
+        }
+      }
+
+      send.onclick = async () => {
+        const name = nameInput.value.trim();
+        const topic = topicInput.value.trim();
+        const text = input.value.trim();
+        if (!name) { alert('نام شما الزامی است.'); nameInput.focus(); return; }
+        if (!topic) { alert('موضوع گفتگو الزامی است.'); topicInput.focus(); return; }
+        if (!text) return;
+        localStorage.setItem('shalshop_support_name', name);
+        send.disabled = true;
+        try {
+          const response = await fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+            body: JSON.stringify({ action: 'support_message', telegram_id: tg?.initDataUnsafe?.user?.id, text: 'موضوع: ' + topic + '\\nنام: ' + name + '\\n\\n' + text }),
+          });
+          const out = await response.json();
+          if (!response.ok || out.error) throw new Error(out.error || 'ارسال پیام ناموفق بود.');
+          input.value = '';
+          await loadSupportMessages();
+        } catch (error) {
+          alert(error.message);
+        } finally {
+          send.disabled = false;
+        }
+      };
+
+      close.onclick = () => {
+        if (!window.confirm('گفتگو بسته شود؟')) return;
+        closeAccountSheet();
+      };
+
+      loadSupportMessages();
+    });
+  }
+
   async function openAccountSection(title, section) {
     if (section === 'support') {
-      openAccountSheet(title, '<textarea id="supportText" class="field" maxlength="500" placeholder="پیام یا درخواست پشتیبانی..."></textarea><button id="supportSubmit" class="btn" type="button">ارسال به پشتیبانی</button><div id="supportHistory"></div>', async body => {
-        const submit = body.querySelector('#supportSubmit');
-        submit.onclick = async () => {
-          const text = body.querySelector('#supportText').value.trim();
-          if (text.length < 3) { alert('متن پشتیبانی را وارد کنید.'); return; }
-          try {
-            const response = await fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
-              body: JSON.stringify({ action: 'support_message', telegram_id: tg?.initDataUnsafe?.user?.id, text }),
-            });
-            const out = await response.json();
-            if (!response.ok || out.error) throw new Error(out.error || 'ارسال پشتیبانی ناموفق بود.');
-            body.querySelector('#supportText').value = '';
-            loadSupportHistoryInto(body.querySelector('#supportHistory'));
-          } catch (error) { alert(error.message); }
-        };
-        loadSupportHistoryInto(body.querySelector('#supportHistory'));
-      });
+      openSupportChat(title);
       return;
     }
 
