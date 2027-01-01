@@ -825,7 +825,9 @@
       await ownerRequest('admin_purge_listing', { listing_id: listing.id });
       await loadArchive();
     } catch (error) {
-      alert(error.message);
+      alert(error.name === 'AbortError'
+        ? 'درخواست پشتیبانی در زمان مقرر پاسخ نگرفت؛ اتصال اینترنت را بررسی کن.'
+        : 'اتصال به پشتیبانی برقرار نشد. اینترنت را بررسی کن و دوباره ارسال کن.');
     }
   }
 
@@ -1079,9 +1081,12 @@
         topicInput.readOnly = true;
         send.disabled = true;
         try {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 30000);
           const response = await fetch(SUPABASE_URL + '/functions/v1/private-admin-notifications', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+            signal: controller.signal,
             body: JSON.stringify({
               action: 'support_message',
               telegram_id: tg?.initDataUnsafe?.user?.id,
@@ -1091,6 +1096,7 @@
               attachments: supportAttachments,
             }),
           });
+          clearTimeout(timeout);
           const out = await response.json();
           if (!response.ok || out.error) throw new Error(out.error || 'ارسال پیام ناموفق بود.');
           input.value = '';
